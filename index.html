@@ -353,7 +353,8 @@ async function boss() {
       + (isSelf
           ? ' <span style="opacity:.7">(Du)</span>'
           : ` <button class="mini" data-role="${p.id}|${p.boss ? 'false' : 'true'}" style="margin-left:6px">${p.boss ? 'Admin entfernen' : 'Als Admin hinzufügen'}</button>`
-            + ` <button class="mini ${isOff ? '' : 'danger'}" data-active="${p.id}|${isOff ? 'false' : 'true'}" style="margin-left:4px">${isOff ? 'Aktivieren' : 'Deaktivieren'}</button>`)
+            + ` <button class="mini ${isOff ? '' : 'danger'}" data-active="${p.id}|${isOff ? 'false' : 'true'}" style="margin-left:4px">${isOff ? 'Aktivieren' : 'Deaktivieren'}</button>`
+            + ` <button class="mini danger" data-delp="${p.id}" style="margin-left:4px">Löschen</button>`)
       + `</li>`;
   }).join('')}</ul></div>
   <h2>Gruppen</h2>
@@ -381,6 +382,12 @@ async function boss() {
     const willDisable = disableFlag === 'true';
     const msg = willDisable ? 'Account wirklich deaktivieren? Der Login wird gesperrt.' : 'Account wieder aktivieren?';
     if (confirm(msg)) run(db.rpc('set_account_active', {target_user: uid, is_disabled: willDisable}));
+  });
+  app.querySelectorAll('[data-delp]').forEach(b => b.onclick = () => {
+    const uid = b.dataset.delp;
+    if (confirm('Account wirklich endgültig aus der Firma löschen? Zugehörige Schichten und Gruppenmitgliedschaften werden entfernt.')) {
+      run(db.rpc('delete_member_profile', {target_user: uid}));
+    }
   });
   app.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
     editingShiftId = b.dataset.edit;
