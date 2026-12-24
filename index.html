@@ -93,7 +93,7 @@ async function render() {
     clearInterval(timer);
     app.innerHTML = 'Lädt …';
     const {data:{user}, error: authErr} = await db.auth.getUser();
-    if (authErr) return showErr('Auth-Fehler: ' + authErr.message);
+    if (authErr && !/session missing/i.test(authErr.message)) return showErr('Auth-Fehler: ' + authErr.message);
     if (!user) return login();
     [me] = await get(db.from('profiles').select().eq('id', user.id));
     if (!me && invite && store('name')) {
