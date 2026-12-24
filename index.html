@@ -22,6 +22,7 @@ select{font-size:1.2rem}
 .warn{color:#d97706;font-weight:700}
 .danger{background:#b3261e;color:#fff;border:0;border-radius:6px}
 .badge{display:inline-block;background:#f2b705;color:#000;font-size:.75rem;font-weight:700;padding:2px 6px;border-radius:4px;margin-left:4px}
+.badge.off{background:#b3261e;color:#fff}
 .chat-box{border:1px solid #888;border-radius:10px;padding:10px;max-height:360px;overflow-y:auto;margin:10px 0}
 .msg{padding:8px 10px;border-radius:8px;margin:6px 0;border:1px solid #666;max-width:85%}
 .msg.mine{margin-left:auto;background:#13795b;color:#fff;border-color:#13795b}
@@ -184,6 +185,11 @@ async function render() {
     if (authErr && !/session missing/i.test(authErr.message)) return showErr('Auth-Fehler: ' + authErr.message);
     if (!user) return login();
     [me] = await get(db.from('profiles').select().eq('id', user.id));
+    if (me && me.disabled) {
+      app.innerHTML = `<div class="card" style="border-color:#b3261e"><b style="color:#b3261e">Account deaktiviert</b><p>Dein Zugang wurde vorübergehend deaktiviert. Bitte melde dich bei der Leitung.</p><button id="byeOff">Ausloggen</button></div>`;
+      click('byeOff', async () => { await db.auth.signOut(); location.reload(); });
+      return;
+    }
     if (!me && invite && store('name')) {
       const {error} = await db.rpc('join_firm', {invite, person: store('name')});
       if (!error) return render();
@@ -276,6 +282,7 @@ async function staff() {
     }
   }
   if ($('go')) click('go', () => {
+    if (me?.disabled) return alert('Dein Account ist deaktiviert.');
     if (open) return confirm('Jetzt abmelden?') && run(db.rpc('check_out'));
     if (!v('obj')) return alert('Noch kein Objekt freigegeben.');
     try { localStorage.setItem('obj', v('obj')); } catch (e) {}
@@ -337,7 +344,18 @@ async function boss() {
   <button id="push">Benachrichtigungen erlauben</button>
   ${chatSection}
   <h2>Team & Admins</h2>
-  <div class="card"><ul>${allProfiles.map(p => `<li><b>${esc(p.name)}</b> ${p.boss ? '<span class="badge">Admin</span>' : ''} ${p.id === me.id ? '<span style="opacity:.7">(Du)</span>' : `<button class="mini" data-role="${p.id}|${p.boss ? 'false' : 'true'}" style="margin-left:6px">${p.boss ? 'Admin entfernen' : 'Als Admin hinzufügen'}</button>`}</li>`).join('')}</ul></div>
+  <div class="card"><ul>${allProfiles.map(p => {
+    const isOff = !!p.disabled;
+    const isSelf = p.id === me.id;
+    return `<li><b>${esc(p.name)}</b>`
+      + (p.boss ? ' <span class="badge">Admin</span>' : '')
+      + (isOff ? ' <span class="badge off">Deaktiviert</span>' : '')
+      + (isSelf
+          ? ' <span style="opacity:.7">(Du)</span>'
+          : ` <button class="mini" data-role="${p.id}|${p.boss ? 'false' : 'true'}" style="margin-left:6px">${p.boss ? 'Admin entfernen' : 'Als Admin hinzufügen'}</button>`
+            + ` <button class="mini ${isOff ? '' : 'danger'}" data-active="${p.id}|${isOff ? 'false' : 'true'}" style="margin-left:4px">${isOff ? 'Aktivieren' : 'Deaktivieren'}</button>`)
+      + `</li>`;
+  }).join('')}</ul></div>
   <h2>Gruppen</h2>
   <ul>${groups.map(g => `<li><b>${esc(g.name)}</b>: ${g.members.map(m => `${name(m.user_id)} <button class="mini" data-rmm="${g.id}|${m.user_id}">×</button>`).join(', ') || 'keine Mitglieder'} <button class="mini danger" data-delg="${g.id}" style="margin-left:6px">Gruppe löschen</button></li>`).join('')}</ul>
   <input id="gname" placeholder="Neue Gruppe"><button id="addg">Gruppe anlegen</button>
@@ -357,6 +375,12 @@ async function boss() {
     const isBoss = makeBoss === 'true';
     const msg = isBoss ? 'Diese Person wirklich zum Admin machen?' : 'Admin-Rechte wirklich entfernen?';
     if (confirm(msg)) run(db.rpc('set_admin', {target_user: uid, make_boss: isBoss}));
+  });
+  app.querySelectorAll('[data-active]').forEach(b => b.onclick = () => {
+    const [uid, disableFlag] = b.dataset.active.split('|');
+    const willDisable = disableFlag === 'true';
+    const msg = willDisable ? 'Account wirklich deaktivieren? Der Login wird gesperrt.' : 'Account wieder aktivieren?';
+    if (confirm(msg)) run(db.rpc('set_account_active', {target_user: uid, is_disabled: willDisable}));
   });
   app.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
     editingShiftId = b.dataset.edit;
