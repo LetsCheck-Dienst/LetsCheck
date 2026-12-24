@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LetsCheck-Dienst</title>
+<style>
+:root{color-scheme:light dark}
+body{font:16px/1.5 system-ui,sans-serif;max-width:600px;margin:auto;padding:16px}
+h1{border-bottom:6px solid #f2b705}
+input,select,button{font:inherit;width:100%;box-sizing:border-box;padding:10px;margin-top:8px}
+li{margin:6px 0}
+.big{font-size:2rem;font-weight:700;padding:48px 10px;border:0;border-radius:20px;color:#fff;background:#13795b;margin-top:20px}
+.stop{background:#b3261e}
+select{font-size:1.2rem}
+.clock{font-size:3rem;font-weight:700;text-align:center;margin:8px 0}
+</style></head><body>
+<h1>LetsCheck-Dienst</h1><div id="app">Lädt …</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+// HIER deine Daten aus Supabase (Project Settings > API) eintragen
+const db = supabase.createClient('https://djhxjivqssrwubopfyyk.supabase.co', 'sb_publishable_yFpzv387KgrLQmsG1nHEhA_udAre-BM');
+const app = document.getElementById('app');
+const $ = id => document.getElementById(id);
+const v = id => $(id).value.trim();
+const esc = s => String(s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
+const opts = list => list.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('');
+const time = t => new Date(t).toLocaleString('de-DE', {dateStyle:'short', timeStyle:'short'});
+let me, channel, timer;
+const scanned = new URLSearchParams(location.search).get('o');
+const store = (k, val) => { try { if (val !== undefined) localStorage.setItem(k, val); return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+let invite = new URLSearchParams(location.search).get('c') || '';
+if (invite) store('invite', invite); else invite = store('invite');
+let day = new Date().toLocaleDateString('sv'), mon = day.slice(0, 7);
+const dur = ms => { const m = Math.floor(ms / 60000); return Math.floor(m / 60) + ' Std ' + (m % 60) + ' Min'; };
+const span = s => (s.end_at ? new Date(s.end_at) : Date.now()) - new Date(s.start_at);
+const sum = list => dur(list.reduce((a, x) => a + span(x), 0));
+const monthStart = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1).toISOString(); };
+
+async function run(request) {
+  const {error} = await request;
+  if (error) alert(error.message); else render();
+}
+const click = (id, fn) => $(id).onclick = fn;
+const get = async q => { const {data, error} = await q; if (error) alert(error.message); return data || []; };
+
+async function render() {
+  clearInterval(timer);
+  const {data:{user}} = await db.auth.getUser();
+  if (!user) return login();
+  [me] = await get(db.from('profiles').select().eq('id', user.id));
+  if (!me && invite && store('name')) {
+    const {error} = await db.rpc('join_firm', {invite, person: store('name')});
+    if (!error) return render();
+  }
+  if (!me) return setup();
+  me.boss ? await boss() : await staff();
+  app.insertAdjacentHTML('beforeend', '<button id="bye">Ausloggen</button>');
+  click('bye', async () => { await db.auth.signOut(); location.reload(); });
+}
+
+function welcome() {
+  app.innerHTML = `<h2>Willkommen!</h2><input id="name" placeholder="Dein Vor- und Nachname" autocomplete="name">
+  <input id="mail" type="email" placeholder="Deine E-Mail" autocomplete="email">
+  <input id="pw" type="password" placeholder="Passwort ausdenken (mind. 6 Zeichen)">
+  <button id="start" class="big">Los geht’s</button><button id="have">Ich habe schon ein Konto</button>`;
+  click('have', () => { invite = ''; login(); });
+  click('start', async () => {
+    if (!v('name') || !v('mail') || $('pw').value.length < 6) return alert('Bitte alle drei Felder ausfüllen. Das Passwort braucht mindestens 6 Zeichen.');
+    const cred = {email: v('mail'), password: $('pw').value};
+    store('name', v('name'));
+    let {data, error} = await db.auth.signUp(cred);
+    if (error) ({data, error} = await db.auth.signInWithPassword(cred));
+    if (error) return alert('Das hat nicht geklappt. Prüfe E-Mail und Passwort.');
+    if (!data.session) return alert('Bitte öffne die E-Mail, die wir dir geschickt haben, und tippe auf den Link.');
+    render();
+  });
+}
+
+function login() {
+  if (invite) return welcome();
+  app.innerHTML = `<input id="mail" type="email" placeholder="E-Mail"><input id="pw" type="password" placeholder="Passwort">
+  <button id="in">Einloggen</button><button id="up">Neu registrieren</button>`;
+  const cred = () => ({email: v('mail'), password: $('pw').value});
+  click('in', () => run(db.auth.signInWithPassword(cred())));
+  click('up', () => run(db.auth.signUp(cred())));
+}
+
+function setup() {
+  app.innerHTML = `<input id="name" placeholder="Dein Name">
+  <input id="code" placeholder="Firmencode (für Mitarbeiter)"><button id="join">Firma beitreten</button>
+  <input id="firm" placeholder="Firmenname (für Chefs)"><button id="new">Firma anlegen</button>`;
+  click('join', () => v('name') && run(db.rpc('join_firm', {invite: v('code'), person: v('name')})));
+  click('new', () => v('name') && v('firm') && run(db.rpc('create_firm', {firm: v('firm'), person: v('name')})));
+}
+
+async function staff() {
+  const [open] = await get(db.from('shifts').select('start_at, end_at, objects(name)').eq('user_id', me.id).is('end_at', null));
+  const month = await get(db.from('shifts').select().eq('user_id', me.id).gte('start_at', monthStart()).order('start_at', {ascending:false}));
+  const mine = (await get(db.from('members').select().eq('user_id', me.id))).map(m => m.group_id);
+  const objs = (await get(db.from('objects').select())).filter(o => !o.group_id || mine.includes(o.group_id));
+  app.innerHTML = `<h2>Hallo ${esc(me.name)}</h2>` + (open
+    ? `<p>Im Dienst: <b>${esc(open.objects.name)}</b> seit ${time(open.start_at)}</p><div class="clock" id="clock">${dur(span(open))}</div><button id="go" class="big stop">Abmelden</button>`
+    : `<select id="obj">${opts(objs)}</select><button id="go" class="big">Anmelden</button>`)
+    + `<p>Diesen Monat: <b>${sum(month)}</b></p>`;
+  if (!open && objs.length === 1) $('obj').hidden = true, $('go').textContent = 'Anmelden: ' + objs[0].name;
+  if (open) timer = setInterval(() => { if ($('clock')) $('clock').textContent = dur(span(open)); }, 15000);
+  else try { const last = localStorage.getItem('obj'); if (objs.some(o => o.id === last)) $('obj').value = last; } catch (e) {}
+  if (!open && scanned) {
+    const o = objs.find(x => x.id === scanned);
+    if (o) $('obj').value = o.id, $('obj').hidden = true, $('go').textContent = 'Anmelden: ' + o.name;
+    else app.insertAdjacentHTML('afterbegin', '<p><b>Dieses Objekt ist dir nicht zugewiesen. Bitte melde dich beim Chef.</b></p>');
+  }
+  click('go', () => {
+    if (open) return confirm('Jetzt abmelden?') && run(db.rpc('check_out'));
+    if (!v('obj')) return alert('Noch kein Objekt freigegeben.');
+    try { localStorage.setItem('obj', v('obj')); } catch (e) {}
+    run(db.rpc('check_in', {obj: v('obj')}));
+  });
+}
+
+async function boss() {
+  const [firm] = await get(db.from('firms').select());
+  const groups = await get(db.from('groups').select('*, members(user_id)'));
+  const people = await get(db.from('profiles').select().eq('boss', false));
+  const objs = await get(db.from('objects').select());
+  const shifts = await get(db.from('shifts').select('*, profiles(name), objects(name)').order('start_at', {ascending:false}).limit(50));
+  const from = new Date(day + 'T00:00'), to = new Date(from); to.setDate(to.getDate() + 1);
+  const today = await get(db.from('shifts').select('*, profiles(name)').lt('start_at', to.toISOString()).or(`end_at.is.null,end_at.gte.${from.toISOString()}`).order('start_at'));
+  const [y, m] = mon.split('-').map(Number);
+  const month = await get(db.from('shifts').select().gte('start_at', new Date(y, m - 1, 1).toISOString()).lt('start_at', new Date(y, m, 1).toISOString()));
+  const name = id => esc(people.find(p => p.id === id)?.name || '?');
+  app.innerHTML = `<button id="share">Mitarbeiter einladen (Link senden)</button>
+  <h2>Tagesübersicht</h2><input id="day" type="date" value="${day}">
+  ${objs.map(o => `<p><b>${esc(o.name)}</b><br>${today.filter(x => x.object_id === o.id).map(x => `${esc(x.profiles.name)}: ${time(x.start_at)} bis ${x.end_at ? time(x.end_at) : 'jetzt'}`).join('<br>') || 'Niemand angemeldet'}</p>`).join('')}
+  <h2>Monatsstunden</h2><input id="mon" type="month" value="${mon}">
+  <ul>${people.map(p => { const own = month.filter(x => x.user_id === p.id); return `<li>${esc(p.name)}: <b>${sum(own)}</b><br><small>${objs.map(o => { const l = own.filter(x => x.object_id === o.id); return l.length ? esc(o.name) + ' ' + sum(l) : ''; }).filter(Boolean).join(', ')}</small></li>`; }).join('')}</ul>
+  <p>Gesamt alle Mitarbeiter: <b>${sum(month)}</b></p>
+  <h2>Meldungen</h2><ul>${shifts.map(s => `<li>${esc(s.profiles.name)}, ${esc(s.objects.name)}: ${time(s.start_at)} bis ${s.end_at ? time(s.end_at) : '<b>im Dienst</b>'}</li>`).join('')}</ul>
+  <button id="push">Benachrichtigungen erlauben</button>
+  <h2>Gruppen</h2><ul>${groups.map(g => `<li><b>${esc(g.name)}</b>: ${g.members.map(m => name(m.user_id)).join(', ')}</li>`).join('')}</ul>
+  <input id="gname" placeholder="Neue Gruppe"><button id="addg">Gruppe anlegen</button>
+  <select id="p">${opts(people)}</select><select id="g">${opts(groups)}</select><button id="addm">Mitarbeiter zur Gruppe hinzufügen</button>
+  <h2>Objekte</h2>${objs.map(o => `<button data-qr="${o.id}">QR-Code: ${esc(o.name)}</button>`).join('')}<div id="qr" style="background:#fff;color:#000;text-align:center;padding:16px" hidden></div>
+  <input id="oname" placeholder="Neues Objekt"><select id="og"><option value="">Für alle</option>${opts(groups)}</select><button id="addo">Objekt anlegen</button>`;
+  $('day').onchange = e => { if (e.target.value) { day = e.target.value; render(); } };
+  $('mon').onchange = e => { if (e.target.value) { mon = e.target.value; render(); } };
+  click('share', () => {
+    const url = location.origin + location.pathname + '?c=' + firm.code;
+    const text = 'Hier kannst du dich für den Dienst an- und abmelden: ' + url;
+    if (navigator.share) navigator.share({text}).catch(() => {}); else prompt('Link kopieren:', url);
+  });
+  app.querySelectorAll('[data-qr]').forEach(b => b.onclick = () => {
+    const box = $('qr'), o = objs.find(x => x.id === b.dataset.qr);
+    box.hidden = false;
+    box.innerHTML = `<h2>${esc(o.name)}</h2><div id="code" style="display:inline-block"></div><p>Zum An- und Abmelden scannen</p>`;
+    new QRCode($('code'), {text: location.origin + location.pathname + '?o=' + o.id, width: 240, height: 240});
+    box.scrollIntoView();
+  });
+  click('addg', () => v('gname') && run(db.from('groups').insert({firm_id: me.firm_id, name: v('gname')})));
+  click('addm', () => run(db.from('members').upsert({group_id: v('g'), user_id: v('p')}, {ignoreDuplicates:true})));
+  click('addo', () => v('oname') && run(db.from('objects').insert({firm_id: me.firm_id, name: v('oname'), group_id: v('og') || null})));
+  click('push', () => window.Notification?.requestPermission());
+  channel ||= db.channel('s').on('postgres_changes', {event:'*', schema:'public', table:'shifts'}, p => {
+    const text = p.new.end_at ? 'Neue Abmeldung' : 'Neue Anmeldung';
+    try { if (window.Notification?.permission === 'granted') new Notification(text); } catch (e) {}
+    render();
+  }).subscribe();
+}
+render();
+</script></body></html>
