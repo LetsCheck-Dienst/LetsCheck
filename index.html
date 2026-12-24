@@ -5,7 +5,9 @@
 <style>
 :root{color-scheme:light dark}
 body{font:16px/1.5 system-ui,sans-serif;max-width:600px;margin:auto;padding:16px}
-h1{border-bottom:6px solid #f2b705}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:6px solid #f2b705;padding-bottom:6px;margin-bottom:12px}
+header h1{border:0;margin:0;padding:0;font-size:1.6rem}
+#langSel{width:auto;margin:0;padding:6px 10px;font-size:.95rem;border-radius:8px}
 input,select,button,textarea{font:inherit;width:100%;box-sizing:border-box;padding:10px;margin-top:8px}
 li{margin:6px 0}
 nav{display:flex;gap:6px;position:sticky;top:0;background:Canvas;padding:6px 0;z-index:2}
@@ -15,7 +17,7 @@ td,th{border-bottom:1px solid #888;padding:4px;text-align:left}
 summary{padding:10px 0;font-size:1.1rem}
 .big{font-size:2rem;font-weight:700;padding:48px 10px;border:0;border-radius:20px;color:#fff;background:#13795b;margin-top:20px}
 .stop{background:#b3261e}
-select{font-size:1.2rem}
+select{font-size:1.1rem}
 .clock{font-size:3rem;font-weight:700;text-align:center;margin:8px 0}
 .mini{width:auto;padding:4px 8px;margin:0;font-size:.85rem}
 .card{border:1px solid #888;border-radius:10px;padding:12px;margin:10px 0}
@@ -29,19 +31,319 @@ select{font-size:1.2rem}
 .msg .meta{font-size:.75rem;opacity:.8;margin-bottom:2px}
 .msg .body{white-space:pre-wrap;word-break:break-word}
 </style></head><body>
-<h1>LetsCheck-Dienst</h1><div id="app">Lädt …</div>
+<header>
+  <h1>LetsCheck-Dienst</h1>
+  <select id="langSel" aria-label="Sprache / Язык">
+    <option value="de">DE</option>
+    <option value="ru">RU</option>
+  </select>
+</header>
+<div id="app">Lädt …</div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
+const LANG = {
+  de: {
+    locale: 'de-DE',
+    loading: 'Lädt …',
+    loadErr: 'Fehler beim Laden:',
+    reload: 'Neu laden',
+    logout: 'Ausloggen',
+    supabaseMissing: 'Supabase-Skript konnte nicht geladen werden (CDN blockiert oder offline).',
+    authErr: 'Auth-Fehler: ',
+    unknownErr: 'Unbekannter Fehler',
+    hrs: 'Std',
+    min: 'Min',
+    // Auth / Setup
+    welcome: 'Willkommen!',
+    nameFull: 'Dein Vor- und Nachname',
+    emailYour: 'Deine E-Mail',
+    pwNew: 'Passwort ausdenken (mind. 6 Zeichen)',
+    startBtn: 'Los geht’s',
+    haveAcc: 'Ich habe schon ein Konto',
+    fillAll3: 'Bitte alle drei Felder ausfüllen. Das Passwort braucht mindestens 6 Zeichen.',
+    loginFail: 'Das hat nicht geklappt. Prüfe E-Mail und Passwort.',
+    confirmEmail: 'Bitte öffne die E-Mail, die wir dir geschickt haben, und tippe auf den Link.',
+    email: 'E-Mail',
+    pw: 'Passwort',
+    login: 'Einloggen',
+    signup: 'Neu registrieren',
+    name: 'Dein Name',
+    firmCodeStaff: 'Firmencode (für Mitarbeiter)',
+    joinFirm: 'Firma beitreten',
+    firmNameBoss: 'Firmenname (für Chefs)',
+    createFirm: 'Firma anlegen',
+    // Disabled
+    accDisabledTitle: 'Account deaktiviert',
+    accDisabledText: 'Dein Zugang wurde vorübergehend deaktiviert. Bitte melde dich bei der Leitung.',
+    // Tabs
+    tabToday: 'Heute',
+    tabHours: 'Stunden',
+    tabChat: 'Chat',
+    tabManage: 'Verwalten',
+    tabDuty: 'Dienst',
+    // Staff
+    hello: 'Hallo',
+    onDuty: 'Im Dienst:',
+    objectDefault: 'Objekt',
+    since: 'seit',
+    checkOut: 'Abmelden',
+    checkIn: 'Anmelden',
+    checkInObj: 'Anmelden: ',
+    noObjAssigned: 'Dir ist aktuell noch kein Objekt zugewiesen. Bitte melde dich beim Chef.',
+    objNotAssigned: 'Dieses Objekt ist dir nicht zugewiesen. Bitte melde dich beim Chef.',
+    thisMonth: 'Diesen Monat:',
+    myShiftsMonth: 'Meine Schichten (diesen Monat)',
+    noShiftsMonth: 'Noch keine Schichten diesen Monat.',
+    thDay: 'Tag',
+    thObject: 'Objekt',
+    thTime: 'Zeit',
+    thDuration: 'Dauer',
+    running: 'läuft',
+    confirmCheckOut: 'Jetzt abmelden?',
+    noObjReleased: 'Noch kein Objekt freigegeben.',
+    // Chat
+    chatFirm: 'Alle (Firmen-Chat)',
+    chatGroupPrefix: 'Gruppe: ',
+    chatEmpty: 'Noch keine Nachrichten in diesem Raum. Schreib die erste!',
+    chatPlaceholder: 'Nachricht schreiben …',
+    send: 'Senden',
+    unknownUser: 'Unbekannt',
+    newMsgNotif: 'Neue Nachricht im Chat',
+    // Boss
+    firmCodeLabel: 'Firmencode für Mitarbeiter:',
+    copy: 'Kopieren',
+    copyPrompt: 'Firmencode kopieren:',
+    inviteBtn: 'Mitarbeiter einladen (Link senden)',
+    inviteText: 'Hier kannst du dich für den Dienst an- und abmelden: ',
+    copyLinkPrompt: 'Link kopieren:',
+    secToday: 'Tagesübersicht',
+    nobodyCheckedIn: 'Niemand angemeldet',
+    until: 'bis',
+    now: 'jetzt',
+    fix: 'Korrigieren',
+    endNow: 'Jetzt beenden',
+    openShifts: 'Offene Schichten',
+    fixShiftTitle: 'Schicht korrigieren',
+    startLabel: 'Beginn',
+    endLabel: 'Ende (leer = offen)',
+    save: 'Speichern',
+    cancel: 'Abbrechen',
+    startMissing: 'Beginn fehlt.',
+    secHours: 'Monatsstunden',
+    downloadCsv: 'Monat als Excel-Datei herunterladen',
+    tapObjHint: 'Objekt antippen für alle Tage:',
+    thStart: 'Anfang',
+    thEnd: 'Ende',
+    thHours: 'Stunden',
+    noDuties: 'Keine Dienste.',
+    monthTotal: 'Monat',
+    total: 'gesamt:',
+    totalPerStaff: 'Gesamt je Mitarbeiter',
+    totalAllStaff: 'Gesamt alle Mitarbeiter:',
+    secReports: 'Meldungen',
+    allowPush: 'Benachrichtigungen erlauben',
+    newCheckOutNotif: 'Neue Abmeldung',
+    newCheckInNotif: 'Neue Anmeldung',
+    // Manage
+    secTeam: 'Team & Admins',
+    badgeAdmin: 'Admin',
+    badgeOff: 'Deaktiviert',
+    you: '(Du)',
+    removeAdmin: 'Admin entfernen',
+    addAdmin: 'Als Admin hinzufügen',
+    confirmMakeAdmin: 'Diese Person wirklich zum Admin machen?',
+    confirmRemoveAdmin: 'Admin-Rechte wirklich entfernen?',
+    activate: 'Aktivieren',
+    deactivate: 'Deaktivieren',
+    confirmDisable: 'Account wirklich deaktivieren? Der Login wird gesperrt.',
+    confirmEnable: 'Account wieder aktivieren?',
+    del: 'Löschen',
+    confirmDelAcc: 'Account wirklich endgültig aus der Firma löschen? Zugehörige Schichten und Gruppenmitgliedschaften werden entfernt.',
+    secGroups: 'Gruppen',
+    noMembers: 'keine Mitglieder',
+    delGroup: 'Gruppe löschen',
+    confirmDelGroup: 'Gruppe wirklich löschen? Objekte dieser Gruppe werden auf „Für alle“ gesetzt.',
+    newGroup: 'Neue Gruppe',
+    addGroup: 'Gruppe anlegen',
+    addMember: 'Mitarbeiter zur Gruppe hinzufügen',
+    confirmRmMember: 'Mitarbeiter aus dieser Gruppe entfernen?',
+    secObjects: 'Objekte',
+    forAll: 'Für alle',
+    groupFallback: 'Gruppe',
+    qrPrefix: 'QR-Code: ',
+    qrScanText: 'Zum An- und Abmelden scannen',
+    delObj: 'Objekt löschen',
+    confirmDelObj: 'Objekt wirklich löschen? Zugehörige Schichten werden ebenfalls gelöscht.',
+    newObj: 'Neues Objekt',
+    addObj: 'Objekt anlegen',
+    csvHeaders: ['Objekt', 'Mitarbeiter', 'Datum Anfang', 'Anfang', 'Datum Ende', 'Ende', 'Stunden'],
+    csvRunning: 'läuft'
+  },
+  ru: {
+    locale: 'ru-RU',
+    loading: 'Загрузка …',
+    loadErr: 'Ошибка загрузки:',
+    reload: 'Обновить',
+    logout: 'Выйти',
+    supabaseMissing: 'Не удалось загрузить скрипт Supabase (CDN заблокирован или нет интернета).',
+    authErr: 'Ошибка авторизации: ',
+    unknownErr: 'Неизвестная ошибка',
+    hrs: 'ч',
+    min: 'мин',
+    // Auth / Setup
+    welcome: 'Добро пожаловать!',
+    nameFull: 'Ваше имя и фамилия',
+    emailYour: 'Ваш E-Mail',
+    pwNew: 'Придумайте пароль (мин. 6 символов)',
+    startBtn: 'Начать',
+    haveAcc: 'У меня уже есть аккаунт',
+    fillAll3: 'Заполните все три поля. Пароль должен содержать минимум 6 символов.',
+    loginFail: 'Не получилось войти. Проверьте E-Mail и пароль.',
+    confirmEmail: 'Откройте письмо, которое мы отправили, и перейдите по ссылке.',
+    email: 'E-Mail',
+    pw: 'Пароль',
+    login: 'Войти',
+    signup: 'Регистрация',
+    name: 'Ваше имя',
+    firmCodeStaff: 'Код компании (для сотрудников)',
+    joinFirm: 'Присоединиться',
+    firmNameBoss: 'Название компании (для руководителя)',
+    createFirm: 'Создать компанию',
+    // Disabled
+    accDisabledTitle: 'Аккаунт деактивирован',
+    accDisabledText: 'Ваш доступ временно заблокирован. Обратитесь к руководству.',
+    // Tabs
+    tabToday: 'Сегодня',
+    tabHours: 'Часы',
+    tabChat: 'Чат',
+    tabManage: 'Управление',
+    tabDuty: 'Смена',
+    // Staff
+    hello: 'Привет,',
+    onDuty: 'На смене:',
+    objectDefault: 'Объект',
+    since: 'с',
+    checkOut: 'Завершить смену',
+    checkIn: 'Начать смену',
+    checkInObj: 'Начать: ',
+    noObjAssigned: 'Вам пока не назначен объект. Обратитесь к руководителю.',
+    objNotAssigned: 'Этот объект вам не назначен. Обратитесь к руководителю.',
+    thisMonth: 'За этот месяц:',
+    myShiftsMonth: 'Мои смены (этот месяц)',
+    noShiftsMonth: 'В этом месяце смен пока нет.',
+    thDay: 'День',
+    thObject: 'Объект',
+    thTime: 'Время',
+    thDuration: 'Длительность',
+    running: 'идёт',
+    confirmCheckOut: 'Завершить смену сейчас?',
+    noObjReleased: 'Нет доступных объектов.',
+    // Chat
+    chatFirm: 'Все (общий чат)',
+    chatGroupPrefix: 'Группа: ',
+    chatEmpty: 'В этом чате пока нет сообщений. Напишите первым!',
+    chatPlaceholder: 'Написать сообщение …',
+    send: 'Отправить',
+    unknownUser: 'Неизвестно',
+    newMsgNotif: 'Новое сообщение в чате',
+    // Boss
+    firmCodeLabel: 'Код компании для сотрудников:',
+    copy: 'Копировать',
+    copyPrompt: 'Скопируйте код компании:',
+    inviteBtn: 'Пригласить сотрудника (отправить ссылку)',
+    inviteText: 'Здесь можно отмечать начало и конец смены: ',
+    copyLinkPrompt: 'Скопируйте ссылку:',
+    secToday: 'Обзор за день',
+    nobodyCheckedIn: 'Никто не отмечен',
+    until: 'до',
+    now: 'сейчас',
+    fix: 'Исправить',
+    endNow: 'Завершить',
+    openShifts: 'Открытые смены',
+    fixShiftTitle: 'Исправить смену',
+    startLabel: 'Начало',
+    endLabel: 'Конец (пусто = открыта)',
+    save: 'Сохранить',
+    cancel: 'Отмена',
+    startMissing: 'Укажите время начала.',
+    secHours: 'Часы за месяц',
+    downloadCsv: 'Скачать месяц (Excel / CSV)',
+    tapObjHint: 'Нажмите на объект, чтобы увидеть дни:',
+    thStart: 'Начало',
+    thEnd: 'Конец',
+    thHours: 'Часы',
+    noDuties: 'Нет смен.',
+    monthTotal: 'Месяц',
+    total: 'всего:',
+    totalPerStaff: 'Итого по сотрудникам',
+    totalAllStaff: 'Всего по всем сотрудникам:',
+    secReports: 'Уведомления',
+    allowPush: 'Разрешить уведомления',
+    newCheckOutNotif: 'Завершена смена',
+    newCheckInNotif: 'Начата смена',
+    // Manage
+    secTeam: 'Команда и админы',
+    badgeAdmin: 'Админ',
+    badgeOff: 'Отключён',
+    you: '(Вы)',
+    removeAdmin: 'Снять админа',
+    addAdmin: 'Сделать админом',
+    confirmMakeAdmin: 'Действительно сделать этого пользователя админом?',
+    confirmRemoveAdmin: 'Действительно снять права админа?',
+    activate: 'Активировать',
+    deactivate: 'Деактивировать',
+    confirmDisable: 'Деактивировать аккаунт? Вход будет заблокирован.',
+    confirmEnable: 'Снова активировать аккаунт?',
+    del: 'Удалить',
+    confirmDelAcc: 'Окончательно удалить аккаунт из компании? Смены и участие в группах будут удалены.',
+    secGroups: 'Группы',
+    noMembers: 'нет участников',
+    delGroup: 'Удалить группу',
+    confirmDelGroup: 'Удалить группу? Объекты этой группы станут доступны всем.',
+    newGroup: 'Новая группа',
+    addGroup: 'Создать группу',
+    addMember: 'Добавить сотрудника в группу',
+    confirmRmMember: 'Удалить сотрудника из группы?',
+    secObjects: 'Объекты',
+    forAll: 'Для всех',
+    groupFallback: 'Группа',
+    qrPrefix: 'QR-код: ',
+    qrScanText: 'Сканируйте для отметки смены',
+    delObj: 'Удалить объект',
+    confirmDelObj: 'Удалить объект? Связанные смены также будут удалены.',
+    newObj: 'Новый объект',
+    addObj: 'Создать объект',
+    csvHeaders: ['Объект', 'Сотрудник', 'Дата начала', 'Начало', 'Дата окончания', 'Конец', 'Часы'],
+    csvRunning: 'идёт'
+  }
+};
+
+const store = (k, val) => { try { if (val !== undefined) localStorage.setItem(k, val); return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+let lang = store('letscheck_lang') || ((navigator.language || '').toLowerCase().startsWith('ru') ? 'ru' : 'de');
+if (!LANG[lang]) lang = 'de';
+const t = k => LANG[lang][k] ?? LANG.de[k] ?? k;
+const loc = () => LANG[lang].locale;
+
+const langSel = document.getElementById('langSel');
+document.documentElement.lang = lang;
+langSel.value = lang;
+langSel.onchange = e => {
+  lang = e.target.value;
+  store('letscheck_lang', lang);
+  document.documentElement.lang = lang;
+  render();
+};
+
 const app = document.getElementById('app');
 const showErr = (msg) => {
-  if (app) app.innerHTML = `<div class="card" style="border-color:#b3261e"><b style="color:#b3261e">Fehler beim Laden:</b><p style="word-break:break-word">${String(msg)}</p><button onclick="location.reload()">Neu laden</button></div>`;
+  if (app) app.innerHTML = `<div class="card" style="border-color:#b3261e"><b style="color:#b3261e">${t('loadErr')}</b><p style="word-break:break-word">${String(msg)}</p><button onclick="location.reload()">${t('reload')}</button></div>`;
 };
-window.onerror = (msg, src, line) => { showErr(`${msg} (Zeile ${line})`); };
-window.onunhandledrejection = (e) => { showErr(e.reason?.message || e.reason || 'Unbekannter Fehler'); };
+window.onerror = (msg, src, line) => { showErr(`${msg} (Line ${line})`); };
+window.onunhandledrejection = (e) => { showErr(e.reason?.message || e.reason || t('unknownErr')); };
 
 if (!window.supabase) {
-  showErr('Supabase-Skript konnte nicht geladen werden (CDN blockiert oder offline).');
+  showErr(t('supabaseMissing'));
   throw new Error('Supabase missing');
 }
 
@@ -50,54 +352,60 @@ const $ = id => document.getElementById(id);
 const v = id => $(id).value.trim();
 const esc = s => String(s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
 const opts = list => list.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('');
-const time = t => new Date(t).toLocaleString('de-DE', {dateStyle:'short', timeStyle:'short'});
-const toLocalInput = t => {
-  if (!t) return '';
-  const d = new Date(t);
+const time = x => new Date(x).toLocaleString(loc(), {dateStyle:'short', timeStyle:'short'});
+const toLocalInput = x => {
+  if (!x) return '';
+  const d = new Date(x);
   const pad = n => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
-let me, channel, chatChannel, timer, tab = 'Heute', staffTab = 'Dienst', chatRoom = 'firm', editingShiftId = null;
+let me, channel, chatChannel, timer, tab = 'today', staffTab = 'duty', chatRoom = 'firm', editingShiftId = null;
 
-function makeTabs(names, map, currentTab, onTab) {
+function makeTabs(items, map, currentKey, onTab) {
   const panels = {}, nav = document.createElement('nav');
-  for (const n of names) {
-    panels[n] = document.createElement('section');
+  for (const item of items) {
+    panels[item.key] = document.createElement('section');
     const b = document.createElement('button');
-    b.textContent = n;
+    b.textContent = item.label;
     b.onclick = () => {
-      onTab(n);
-      for (const k in panels) panels[k].hidden = k !== n;
+      onTab(item.key);
+      for (const k in panels) panels[k].hidden = k !== item.key;
       [...nav.children].forEach(c => c.className = c === b ? 'active' : '');
-      if (n === 'Chat') { const box = $('chatBox'); if (box) box.scrollTop = box.scrollHeight; }
+      if (item.key === 'chat') { const box = $('chatBox'); if (box) box.scrollTop = box.scrollHeight; }
     };
     nav.append(b);
   }
-  let current = names[0];
+  let current = items[0].key;
   for (const el of [...app.children]) {
-    if (el.tagName === 'H2') current = map[el.textContent] || current;
+    if (el.tagName === 'H2' && map[el.dataset.sec]) current = map[el.dataset.sec];
     panels[current].append(el);
   }
   app.append(nav, ...Object.values(panels));
-  [...nav.children].find(b => b.textContent === currentTab)?.click();
+  const idx = items.findIndex(i => i.key === currentKey);
+  nav.children[idx >= 0 ? idx : 0]?.click();
 }
 
 function tabs() {
+  const items = [
+    {key:'today', label:t('tabToday')},
+    {key:'hours', label:t('tabHours')},
+    {key:'chat', label:t('tabChat')},
+    {key:'manage', label:t('tabManage')}
+  ];
   const where = {
-    'Tagesübersicht':'Heute', 'Meldungen':'Heute',
-    'Monatsstunden':'Stunden',
-    'Chat':'Chat',
-    'Team & Admins':'Verwalten', 'Gruppen':'Verwalten', 'Objekte':'Verwalten'
+    today:'today', reports:'today',
+    hours:'hours',
+    chat:'chat',
+    team:'manage', groups:'manage', objects:'manage'
   };
-  makeTabs(['Heute', 'Stunden', 'Chat', 'Verwalten'], where, tab, n => tab = n);
+  makeTabs(items, where, tab, k => tab = k);
 }
 
 const scanned = new URLSearchParams(location.search).get('o');
-const store = (k, val) => { try { if (val !== undefined) localStorage.setItem(k, val); return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
 let invite = new URLSearchParams(location.search).get('c') || '';
 if (invite) store('invite', invite); else invite = store('invite');
 let day = new Date().toLocaleDateString('sv'), mon = day.slice(0, 7);
-const dur = ms => { const m = Math.floor(ms / 60000); return Math.floor(m / 60) + ' Std ' + (m % 60) + ' Min'; };
+const dur = ms => { const m = Math.floor(ms / 60000); return Math.floor(m / 60) + ' ' + t('hrs') + ' ' + (m % 60) + ' ' + t('min'); };
 const span = s => (s.end_at ? new Date(s.end_at) : Date.now()) - new Date(s.start_at);
 const sum = list => dur(list.reduce((a, x) => a + span(x), 0));
 const monthStart = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1).toISOString(); };
@@ -114,7 +422,7 @@ function subscribeChat() {
   chatChannel = db.channel('chat').on('postgres_changes', {event:'INSERT', schema:'public', table:'messages'}, p => {
     if (p.new && me && p.new.firm_id === me.firm_id) {
       if (p.new.sender_id !== me.id) {
-        try { if (window.Notification?.permission === 'granted') new Notification('Neue Nachricht im Chat'); } catch (e) {}
+        try { if (window.Notification?.permission === 'granted') new Notification(t('newMsgNotif')); } catch (e) {}
       }
       render();
     }
@@ -132,23 +440,23 @@ async function chatHtml(allProfiles, groups, mineGroupIds) {
   const msgs = chatRoom === 'firm'
     ? await get(q.is('group_id', null))
     : await get(q.eq('group_id', chatRoom));
-  const pName = id => esc(allProfiles.find(p => p.id === id)?.name || 'Unbekannt');
+  const pName = id => esc(allProfiles.find(p => p.id === id)?.name || t('unknownUser'));
   const isBoss = id => allProfiles.find(p => p.id === id)?.boss;
-  const roomOpts = `<option value="firm" ${chatRoom === 'firm' ? 'selected' : ''}>Alle (Firmen-Chat)</option>`
-    + availableGroups.map(g => `<option value="${g.id}" ${String(chatRoom) === String(g.id) ? 'selected' : ''}>Gruppe: ${esc(g.name)}</option>`).join('');
-  return `<h2>Chat</h2>
+  const roomOpts = `<option value="firm" ${chatRoom === 'firm' ? 'selected' : ''}>${t('chatFirm')}</option>`
+    + availableGroups.map(g => `<option value="${g.id}" ${String(chatRoom) === String(g.id) ? 'selected' : ''}>${t('chatGroupPrefix')}${esc(g.name)}</option>`).join('');
+  return `<h2 data-sec="chat">${t('tabChat')}</h2>
   <select id="chatRoom">${roomOpts}</select>
   <div class="chat-box" id="chatBox">
     ${msgs.length ? msgs.map(m => {
       const mine = m.sender_id === me.id;
       return `<div class="msg ${mine ? 'mine' : ''}">
-        <div class="meta"><b>${pName(m.sender_id)}</b>${isBoss(m.sender_id) ? ' <span class="badge">Admin</span>' : ''} · ${time(m.created_at)}</div>
+        <div class="meta"><b>${pName(m.sender_id)}</b>${isBoss(m.sender_id) ? ` <span class="badge">${t('badgeAdmin')}</span>` : ''} · ${time(m.created_at)}</div>
         <div class="body">${esc(m.body)}</div>
       </div>`;
-    }).join('') : '<p style="opacity:.7">Noch keine Nachrichten in diesem Raum. Schreib die erste!</p>'}
+    }).join('') : `<p style="opacity:.7">${t('chatEmpty')}</p>`}
   </div>
-  <input id="chatMsg" placeholder="Nachricht schreiben …" maxlength="1000">
-  <button id="chatSend">Senden</button>`;
+  <input id="chatMsg" placeholder="${t('chatPlaceholder')}" maxlength="1000">
+  <button id="chatSend">${t('send')}</button>`;
 }
 
 function bindChat() {
@@ -180,13 +488,13 @@ function bindChat() {
 async function render() {
   try {
     clearInterval(timer);
-    app.innerHTML = 'Lädt …';
+    app.innerHTML = t('loading');
     const {data:{user}, error: authErr} = await db.auth.getUser();
-    if (authErr && !/session missing/i.test(authErr.message)) return showErr('Auth-Fehler: ' + authErr.message);
+    if (authErr && !/session missing/i.test(authErr.message)) return showErr(t('authErr') + authErr.message);
     if (!user) return login();
     [me] = await get(db.from('profiles').select().eq('id', user.id));
     if (me && me.disabled) {
-      app.innerHTML = `<div class="card" style="border-color:#b3261e"><b style="color:#b3261e">Account deaktiviert</b><p>Dein Zugang wurde vorübergehend deaktiviert. Bitte melde dich bei der Leitung.</p><button id="byeOff">Ausloggen</button></div>`;
+      app.innerHTML = `<div class="card" style="border-color:#b3261e"><b style="color:#b3261e">${t('accDisabledTitle')}</b><p>${t('accDisabledText')}</p><button id="byeOff">${t('logout')}</button></div>`;
       click('byeOff', async () => { await db.auth.signOut(); location.reload(); });
       return;
     }
@@ -196,7 +504,7 @@ async function render() {
     }
     if (!me) return setup();
     me.boss ? await boss() : await staff();
-    app.insertAdjacentHTML('beforeend', '<button id="bye">Ausloggen</button>');
+    app.insertAdjacentHTML('beforeend', `<button id="bye">${t('logout')}</button>`);
     click('bye', async () => { await db.auth.signOut(); location.reload(); });
   } catch (e) {
     showErr(e.message || e);
@@ -204,36 +512,36 @@ async function render() {
 }
 
 function welcome() {
-  app.innerHTML = `<h2>Willkommen!</h2><input id="name" placeholder="Dein Vor- und Nachname" autocomplete="name">
-  <input id="mail" type="email" placeholder="Deine E-Mail" autocomplete="email">
-  <input id="pw" type="password" placeholder="Passwort ausdenken (mind. 6 Zeichen)">
-  <button id="start" class="big">Los geht’s</button><button id="have">Ich habe schon ein Konto</button>`;
+  app.innerHTML = `<h2>${t('welcome')}</h2><input id="name" placeholder="${t('nameFull')}" autocomplete="name">
+  <input id="mail" type="email" placeholder="${t('emailYour')}" autocomplete="email">
+  <input id="pw" type="password" placeholder="${t('pwNew')}">
+  <button id="start" class="big">${t('startBtn')}</button><button id="have">${t('haveAcc')}</button>`;
   click('have', () => { invite = ''; login(); });
   click('start', async () => {
-    if (!v('name') || !v('mail') || $('pw').value.length < 6) return alert('Bitte alle drei Felder ausfüllen. Das Passwort braucht mindestens 6 Zeichen.');
+    if (!v('name') || !v('mail') || $('pw').value.length < 6) return alert(t('fillAll3'));
     const cred = {email: v('mail'), password: $('pw').value};
     store('name', v('name'));
     let {data, error} = await db.auth.signUp(cred);
     if (error) ({data, error} = await db.auth.signInWithPassword(cred));
-    if (error) return alert('Das hat nicht geklappt. Prüfe E-Mail und Passwort.');
-    if (!data.session) return alert('Bitte öffne die E-Mail, die wir dir geschickt haben, und tippe auf den Link.');
+    if (error) return alert(t('loginFail'));
+    if (!data.session) return alert(t('confirmEmail'));
     render();
   });
 }
 
 function login() {
   if (invite) return welcome();
-  app.innerHTML = `<input id="mail" type="email" placeholder="E-Mail"><input id="pw" type="password" placeholder="Passwort">
-  <button id="in">Einloggen</button><button id="up">Neu registrieren</button>`;
+  app.innerHTML = `<input id="mail" type="email" placeholder="${t('email')}"><input id="pw" type="password" placeholder="${t('pw')}">
+  <button id="in">${t('login')}</button><button id="up">${t('signup')}</button>`;
   const cred = () => ({email: v('mail'), password: $('pw').value});
   click('in', () => run(db.auth.signInWithPassword(cred())));
   click('up', () => run(db.auth.signUp(cred())));
 }
 
 function setup() {
-  app.innerHTML = `<input id="name" placeholder="Dein Name">
-  <input id="code" placeholder="Firmencode (für Mitarbeiter)"><button id="join">Firma beitreten</button>
-  <input id="firm" placeholder="Firmenname (für Chefs)"><button id="new">Firma anlegen</button>`;
+  app.innerHTML = `<input id="name" placeholder="${t('name')}">
+  <input id="code" placeholder="${t('firmCodeStaff')}"><button id="join">${t('joinFirm')}</button>
+  <input id="firm" placeholder="${t('firmNameBoss')}"><button id="new">${t('createFirm')}</button>`;
   click('join', () => v('name') && run(db.rpc('join_firm', {invite: v('code'), person: v('name')})));
   click('new', () => v('name') && v('firm') && run(db.rpc('create_firm', {firm: v('firm'), person: v('name')})));
 }
@@ -246,26 +554,26 @@ async function staff() {
   const allProfiles = await get(db.from('profiles').select());
   const groups = await get(db.from('groups').select());
   const objs = allObjs.filter(o => !o.group_id || mine.includes(String(o.group_id)));
-  const dShort = t => new Date(t).toLocaleDateString('de-DE', {weekday:'short', day:'2-digit', month:'2-digit'});
-  const hShort = t => new Date(t).toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'});
+  const dShort = x => new Date(x).toLocaleDateString(loc(), {weekday:'short', day:'2-digit', month:'2-digit'});
+  const hShort = x => new Date(x).toLocaleTimeString(loc(), {hour:'2-digit', minute:'2-digit'});
   const chatSection = await chatHtml(allProfiles, groups, mine);
 
-  app.innerHTML = `<h2>Hallo ${esc(me.name)}</h2>` + (open
-    ? `<p>Im Dienst: <b>${esc(open.objects?.name || 'Objekt')}</b> seit ${time(open.start_at)}</p><div class="clock" id="clock">${dur(span(open))}</div><button id="go" class="big stop">Abmelden</button>`
+  app.innerHTML = `<h2 data-sec="duty">${t('hello')} ${esc(me.name)}</h2>` + (open
+    ? `<p>${t('onDuty')} <b>${esc(open.objects?.name || t('objectDefault'))}</b> ${t('since')} ${time(open.start_at)}</p><div class="clock" id="clock">${dur(span(open))}</div><button id="go" class="big stop">${t('checkOut')}</button>`
     : (objs.length
-        ? `<select id="obj">${opts(objs)}</select><button id="go" class="big">Anmelden</button>`
-        : `<div class="card warn">Dir ist aktuell noch kein Objekt zugewiesen. Bitte melde dich beim Chef.</div>`))
-    + `<p>Diesen Monat: <b>${sum(month)}</b></p>`
-    + `<div class="card"><h3>Meine Schichten (diesen Monat)</h3>`
+        ? `<select id="obj">${opts(objs)}</select><button id="go" class="big">${t('checkIn')}</button>`
+        : `<div class="card warn">${t('noObjAssigned')}</div>`))
+    + `<p>${t('thisMonth')} <b>${sum(month)}</b></p>`
+    + `<div class="card"><h3>${t('myShiftsMonth')}</h3>`
     + (month.length
-        ? `<table><tr><th>Tag</th><th>Objekt</th><th>Zeit</th><th>Dauer</th></tr>${month.map(x => `<tr><td>${dShort(x.start_at)}</td><td>${esc(x.objects?.name || '-')}</td><td>${hShort(x.start_at)}–${x.end_at ? hShort(x.end_at) : '<span class="warn">läuft</span>'}</td><td>${dur(span(x))}</td></tr>`).join('')}</table>`
-        : `<p>Noch keine Schichten diesen Monat.</p>`)
+        ? `<table><tr><th>${t('thDay')}</th><th>${t('thObject')}</th><th>${t('thTime')}</th><th>${t('thDuration')}</th></tr>${month.map(x => `<tr><td>${dShort(x.start_at)}</td><td>${esc(x.objects?.name || '-')}</td><td>${hShort(x.start_at)}–${x.end_at ? hShort(x.end_at) : `<span class="warn">${t('running')}</span>`}</td><td>${dur(span(x))}</td></tr>`).join('')}</table>`
+        : `<p>${t('noShiftsMonth')}</p>`)
     + `</div>`
     + chatSection;
 
   if (!open && objs.length === 1 && $('obj')) {
     $('obj').hidden = true;
-    $('go').textContent = 'Anmelden: ' + objs[0].name;
+    $('go').textContent = t('checkInObj') + objs[0].name;
   }
   if (open) timer = setInterval(() => { if ($('clock')) $('clock').textContent = dur(span(open)); }, 15000);
   else if ($('obj')) {
@@ -276,19 +584,19 @@ async function staff() {
     if (o) {
       $('obj').value = o.id;
       $('obj').hidden = true;
-      $('go').textContent = 'Anmelden: ' + o.name;
+      $('go').textContent = t('checkInObj') + o.name;
     } else {
-      app.insertAdjacentHTML('afterbegin', '<div class="card warn">Dieses Objekt ist dir nicht zugewiesen. Bitte melde dich beim Chef.</div>');
+      app.insertAdjacentHTML('afterbegin', `<div class="card warn">${t('objNotAssigned')}</div>`);
     }
   }
   if ($('go')) click('go', () => {
-    if (me?.disabled) return alert('Dein Account ist deaktiviert.');
-    if (open) return confirm('Jetzt abmelden?') && run(db.rpc('check_out'));
-    if (!v('obj')) return alert('Noch kein Objekt freigegeben.');
+    if (me?.disabled) return alert(t('accDisabledTitle'));
+    if (open) return confirm(t('confirmCheckOut')) && run(db.rpc('check_out'));
+    if (!v('obj')) return alert(t('noObjReleased'));
     try { localStorage.setItem('obj', v('obj')); } catch (e) {}
     run(db.rpc('check_in', {obj: v('obj')}));
   });
-  makeTabs(['Dienst', 'Chat'], {'Chat':'Chat'}, staffTab, n => staffTab = n);
+  makeTabs([{key:'duty', label:t('tabDuty')}, {key:'chat', label:t('tabChat')}], {duty:'duty', chat:'chat'}, staffTab, k => staffTab = k);
   bindChat();
 }
 
@@ -309,85 +617,81 @@ async function boss() {
     month.push(...part);
     if (part.length < 1000) break;
   }
-  const d = t => new Date(t).toLocaleDateString('de-DE', {weekday:'short', day:'2-digit', month:'2-digit'});
-  const h = t => new Date(t).toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'});
+  const d = x => new Date(x).toLocaleDateString(loc(), {weekday:'short', day:'2-digit', month:'2-digit'});
+  const h = x => new Date(x).toLocaleTimeString(loc(), {hour:'2-digit', minute:'2-digit'});
   const report = o => {
     const all = month.filter(x => x.object_id === o.id);
     return `<details><summary><b>${esc(o.name)}: ${sum(all)}</b></summary>${allProfiles.map(p => {
       const l = all.filter(x => x.user_id === p.id);
-      return l.length ? `<h4>${esc(p.name)}: ${sum(l)}</h4><table><tr><th>Tag</th><th>Anfang</th><th>Ende</th><th>Stunden</th><th></th></tr>${l.map(x => `<tr><td>${d(x.start_at)}</td><td>${h(x.start_at)}</td><td>${x.end_at ? h(x.end_at) + (d(x.end_at) !== d(x.start_at) ? ' (+1)' : '') : '<span class="warn">läuft</span>'}</td><td>${dur(span(x))}</td><td><button class="mini" data-edit="${x.id}">Korrigieren</button></td></tr>`).join('')}</table>` : '';
-    }).join('') || '<p>Keine Dienste.</p>'}<p><b>Monat ${esc(o.name)} gesamt: ${sum(all)}</b></p></details>`;
+      return l.length ? `<h4>${esc(p.name)}: ${sum(l)}</h4><table><tr><th>${t('thDay')}</th><th>${t('thStart')}</th><th>${t('thEnd')}</th><th>${t('thHours')}</th><th></th></tr>${l.map(x => `<tr><td>${d(x.start_at)}</td><td>${h(x.start_at)}</td><td>${x.end_at ? h(x.end_at) + (d(x.end_at) !== d(x.start_at) ? ' (+1)' : '') : `<span class="warn">${t('running')}</span>`}</td><td>${dur(span(x))}</td><td><button class="mini" data-edit="${x.id}">${t('fix')}</button></td></tr>`).join('')}</table>` : '';
+    }).join('') || `<p>${t('noDuties')}</p>`}<p><b>${t('monthTotal')} ${esc(o.name)} ${t('total')} ${sum(all)}</b></p></details>`;
   };
   const editShift = shifts.find(x => String(x.id) === String(editingShiftId)) || month.find(x => String(x.id) === String(editingShiftId));
   const name = id => esc(allProfiles.find(p => p.id === id)?.name || '?');
-  const gName = gid => gid ? esc(groups.find(g => String(g.id) === String(gid))?.name || 'Gruppe') : 'Für alle';
+  const gName = gid => gid ? esc(groups.find(g => String(g.id) === String(gid))?.name || t('groupFallback')) : t('forAll');
   const chatSection = await chatHtml(allProfiles, groups, []);
 
-  app.innerHTML = `<div class="card"><b>Firmencode für Mitarbeiter:</b> <span style="font-size:1.3rem;letter-spacing:1px">${esc(firm?.code || '')}</span><button id="copyCode" class="mini" style="margin-left:8px">Kopieren</button></div>
-  <button id="share">Mitarbeiter einladen (Link senden)</button>
-  <h2>Tagesübersicht</h2><input id="day" type="date" value="${day}">
-  ${objs.map(o => `<p><b>${esc(o.name)}</b><br>${today.filter(x => x.object_id === o.id).map(x => `${esc(x.profiles.name)}: ${time(x.start_at)} bis ${x.end_at ? time(x.end_at) : '<span class="warn">jetzt</span>'} <button class="mini" data-edit="${x.id}">Korrigieren</button>`).join('<br>') || 'Niemand angemeldet'}</p>`).join('')}
-  ${openShifts.length ? `<div class="card"><div class="warn">Offene Schichten (${openShifts.length})</div>${openShifts.map(s => `<p>${esc(s.profiles.name)} (${esc(s.objects.name)}) seit ${time(s.start_at)} <button class="mini" data-edit="${s.id}">Jetzt beenden</button></p>`).join('')}</div>` : ''}
+  app.innerHTML = `<div class="card"><b>${t('firmCodeLabel')}</b> <span style="font-size:1.3rem;letter-spacing:1px">${esc(firm?.code || '')}</span><button id="copyCode" class="mini" style="margin-left:8px">${t('copy')}</button></div>
+  <button id="share">${t('inviteBtn')}</button>
+  <h2 data-sec="today">${t('secToday')}</h2><input id="day" type="date" value="${day}">
+  ${objs.map(o => `<p><b>${esc(o.name)}</b><br>${today.filter(x => x.object_id === o.id).map(x => `${esc(x.profiles.name)}: ${time(x.start_at)} ${t('until')} ${x.end_at ? time(x.end_at) : `<span class="warn">${t('now')}</span>`} <button class="mini" data-edit="${x.id}">${t('fix')}</button>`).join('<br>') || t('nobodyCheckedIn')}</p>`).join('')}
+  ${openShifts.length ? `<div class="card"><div class="warn">${t('openShifts')} (${openShifts.length})</div>${openShifts.map(s => `<p>${esc(s.profiles.name)} (${esc(s.objects.name)}) ${t('since')} ${time(s.start_at)} <button class="mini" data-edit="${s.id}">${t('endNow')}</button></p>`).join('')}</div>` : ''}
   <div id="editBox" class="card" ${editShift ? '' : 'hidden'}>
-    <h3>Schicht korrigieren</h3>
+    <h3>${t('fixShiftTitle')}</h3>
     ${editShift ? `<p><b>${esc(editShift.profiles?.name || name(editShift.user_id))}</b> – ${esc(editShift.objects?.name || (objs.find(o=>o.id===editShift.object_id)?.name || ''))}</p>
-    <label>Beginn<input id="fixStart" type="datetime-local" value="${toLocalInput(editShift.start_at)}"></label>
-    <label>Ende (leer = offen)<input id="fixEnd" type="datetime-local" value="${toLocalInput(editShift.end_at || new Date())}"></label>
-    <button id="saveFix">Speichern</button>
-    <button id="cancelFix" type="button">Abbrechen</button>` : ''}
+    <label>${t('startLabel')}<input id="fixStart" type="datetime-local" value="${toLocalInput(editShift.start_at)}"></label>
+    <label>${t('endLabel')}<input id="fixEnd" type="datetime-local" value="${toLocalInput(editShift.end_at || new Date())}"></label>
+    <button id="saveFix">${t('save')}</button>
+    <button id="cancelFix" type="button">${t('cancel')}</button>` : ''}
   </div>
-  <h2>Monatsstunden</h2><input id="mon" type="month" value="${mon}">
-  <button id="xls">Monat als Excel-Datei herunterladen</button><p>Objekt antippen für alle Tage:</p>${objs.map(report).join('')}
-  <h3>Gesamt je Mitarbeiter</h3><ul>${people.map(p => `<li>${esc(p.name)}: <b>${sum(month.filter(x => x.user_id === p.id))}</b></li>`).join('')}</ul>
-  <p>Gesamt alle Mitarbeiter: <b>${sum(month)}</b></p>
-  <h2>Meldungen</h2><ul>${shifts.map(s => `<li>${esc(s.profiles.name)}, ${esc(s.objects.name)}: ${time(s.start_at)} bis ${s.end_at ? time(s.end_at) : '<b class="warn">im Dienst</b>'} <button class="mini" data-edit="${s.id}">Korrigieren</button></li>`).join('')}</ul>
-  <button id="push">Benachrichtigungen erlauben</button>
+  <h2 data-sec="hours">${t('secHours')}</h2><input id="mon" type="month" value="${mon}">
+  <button id="xls">${t('downloadCsv')}</button><p>${t('tapObjHint')}</p>${objs.map(report).join('')}
+  <h3>${t('totalPerStaff')}</h3><ul>${people.map(p => `<li>${esc(p.name)}: <b>${sum(month.filter(x => x.user_id === p.id))}</b></li>`).join('')}</ul>
+  <p>${t('totalAllStaff')} <b>${sum(month)}</b></p>
+  <h2 data-sec="reports">${t('secReports')}</h2><ul>${shifts.map(s => `<li>${esc(s.profiles.name)}, ${esc(s.objects.name)}: ${time(s.start_at)} ${t('until')} ${s.end_at ? time(s.end_at) : `<b class="warn">${t('onDuty')}</b>`} <button class="mini" data-edit="${s.id}">${t('fix')}</button></li>`).join('')}</ul>
+  <button id="push">${t('allowPush')}</button>
   ${chatSection}
-  <h2>Team & Admins</h2>
+  <h2 data-sec="team">${t('secTeam')}</h2>
   <div class="card"><ul>${allProfiles.map(p => {
     const isOff = !!p.disabled;
     const isSelf = p.id === me.id;
     return `<li><b>${esc(p.name)}</b>`
-      + (p.boss ? ' <span class="badge">Admin</span>' : '')
-      + (isOff ? ' <span class="badge off">Deaktiviert</span>' : '')
+      + (p.boss ? ` <span class="badge">${t('badgeAdmin')}</span>` : '')
+      + (isOff ? ` <span class="badge off">${t('badgeOff')}</span>` : '')
       + (isSelf
-          ? ' <span style="opacity:.7">(Du)</span>'
-          : ` <button class="mini" data-role="${p.id}|${p.boss ? 'false' : 'true'}" style="margin-left:6px">${p.boss ? 'Admin entfernen' : 'Als Admin hinzufügen'}</button>`
-            + ` <button class="mini ${isOff ? '' : 'danger'}" data-active="${p.id}|${isOff ? 'false' : 'true'}" style="margin-left:4px">${isOff ? 'Aktivieren' : 'Deaktivieren'}</button>`
-            + ` <button class="mini danger" data-delp="${p.id}" style="margin-left:4px">Löschen</button>`)
+          ? ` <span style="opacity:.7">${t('you')}</span>`
+          : ` <button class="mini" data-role="${p.id}|${p.boss ? 'false' : 'true'}" style="margin-left:6px">${p.boss ? t('removeAdmin') : t('addAdmin')}</button>`
+            + ` <button class="mini ${isOff ? '' : 'danger'}" data-active="${p.id}|${isOff ? 'false' : 'true'}" style="margin-left:4px">${isOff ? t('activate') : t('deactivate')}</button>`
+            + ` <button class="mini danger" data-delp="${p.id}" style="margin-left:4px">${t('del')}</button>`)
       + `</li>`;
   }).join('')}</ul></div>
-  <h2>Gruppen</h2>
-  <ul>${groups.map(g => `<li><b>${esc(g.name)}</b>: ${g.members.map(m => `${name(m.user_id)} <button class="mini" data-rmm="${g.id}|${m.user_id}">×</button>`).join(', ') || 'keine Mitglieder'} <button class="mini danger" data-delg="${g.id}" style="margin-left:6px">Gruppe löschen</button></li>`).join('')}</ul>
-  <input id="gname" placeholder="Neue Gruppe"><button id="addg">Gruppe anlegen</button>
-  <select id="p">${opts(people)}</select><select id="g">${opts(groups)}</select><button id="addm">Mitarbeiter zur Gruppe hinzufügen</button>
-  <h2>Objekte</h2>
+  <h2 data-sec="groups">${t('secGroups')}</h2>
+  <ul>${groups.map(g => `<li><b>${esc(g.name)}</b>: ${g.members.map(m => `${name(m.user_id)} <button class="mini" data-rmm="${g.id}|${m.user_id}">×</button>`).join(', ') || t('noMembers')} <button class="mini danger" data-delg="${g.id}" style="margin-left:6px">${t('delGroup')}</button></li>`).join('')}</ul>
+  <input id="gname" placeholder="${t('newGroup')}"><button id="addg">${t('addGroup')}</button>
+  <select id="p">${opts(people)}</select><select id="g">${opts(groups)}</select><button id="addm">${t('addMember')}</button>
+  <h2 data-sec="objects">${t('secObjects')}</h2>
   ${objs.map(o => `<div class="card"><b>${esc(o.name)}</b> <span style="opacity:.8">(${gName(o.group_id)})</span>
-    <select data-objg="${o.id}"><option value="" ${!o.group_id ? 'selected' : ''}>Für alle</option>${groups.map(g => `<option value="${g.id}" ${String(o.group_id) === String(g.id) ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>
-    <button data-qr="${o.id}">QR-Code: ${esc(o.name)}</button>
-    <button class="danger" data-delo="${o.id}">Objekt löschen</button></div>`).join('')}
+    <select data-objg="${o.id}"><option value="" ${!o.group_id ? 'selected' : ''}>${t('forAll')}</option>${groups.map(g => `<option value="${g.id}" ${String(o.group_id) === String(g.id) ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>
+    <button data-qr="${o.id}">${t('qrPrefix')}${esc(o.name)}</button>
+    <button class="danger" data-delo="${o.id}">${t('delObj')}</button></div>`).join('')}
   <div id="qr" style="background:#fff;color:#000;text-align:center;padding:16px" hidden></div>
-  <input id="oname" placeholder="Neues Objekt"><select id="og"><option value="">Für alle</option>${opts(groups)}</select><button id="addo">Objekt anlegen</button>`;
+  <input id="oname" placeholder="${t('newObj')}"><select id="og"><option value="">${t('forAll')}</option>${opts(groups)}</select><button id="addo">${t('addObj')}</button>`;
 
   $('day').onchange = e => { if (e.target.value) { day = e.target.value; render(); } };
   $('mon').onchange = e => { if (e.target.value) { mon = e.target.value; render(); } };
   app.querySelectorAll('[data-role]').forEach(b => b.onclick = () => {
     const [uid, makeBoss] = b.dataset.role.split('|');
     const isBoss = makeBoss === 'true';
-    const msg = isBoss ? 'Diese Person wirklich zum Admin machen?' : 'Admin-Rechte wirklich entfernen?';
-    if (confirm(msg)) run(db.rpc('set_admin', {target_user: uid, make_boss: isBoss}));
+    if (confirm(isBoss ? t('confirmMakeAdmin') : t('confirmRemoveAdmin'))) run(db.rpc('set_admin', {target_user: uid, make_boss: isBoss}));
   });
   app.querySelectorAll('[data-active]').forEach(b => b.onclick = () => {
     const [uid, disableFlag] = b.dataset.active.split('|');
     const willDisable = disableFlag === 'true';
-    const msg = willDisable ? 'Account wirklich deaktivieren? Der Login wird gesperrt.' : 'Account wieder aktivieren?';
-    if (confirm(msg)) run(db.rpc('set_account_active', {target_user: uid, is_disabled: willDisable}));
+    if (confirm(willDisable ? t('confirmDisable') : t('confirmEnable'))) run(db.rpc('set_account_active', {target_user: uid, is_disabled: willDisable}));
   });
   app.querySelectorAll('[data-delp]').forEach(b => b.onclick = () => {
     const uid = b.dataset.delp;
-    if (confirm('Account wirklich endgültig aus der Firma löschen? Zugehörige Schichten und Gruppenmitgliedschaften werden entfernt.')) {
-      run(db.rpc('delete_member_profile', {target_user: uid}));
-    }
+    if (confirm(t('confirmDelAcc'))) run(db.rpc('delete_member_profile', {target_user: uid}));
   });
   app.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
     editingShiftId = b.dataset.edit;
@@ -395,14 +699,14 @@ async function boss() {
     setTimeout(() => $('editBox')?.scrollIntoView({behavior:'smooth'}), 50);
   });
   app.querySelectorAll('[data-delg]').forEach(b => b.onclick = async () => {
-    if (!confirm('Gruppe wirklich löschen? Objekte dieser Gruppe werden auf „Für alle“ gesetzt.')) return;
+    if (!confirm(t('confirmDelGroup'))) return;
     const gid = b.dataset.delg;
     await db.from('objects').update({group_id: null}).eq('group_id', gid);
     await db.from('members').delete().eq('group_id', gid);
     run(db.from('groups').delete().eq('id', gid));
   });
   app.querySelectorAll('[data-delo]').forEach(b => b.onclick = async () => {
-    if (!confirm('Objekt wirklich löschen? Zugehörige Schichten werden ebenfalls gelöscht.')) return;
+    if (!confirm(t('confirmDelObj'))) return;
     const oid = b.dataset.delo;
     const {error: sErr} = await db.from('shifts').delete().eq('object_id', oid);
     if (sErr) return alert(sErr.message);
@@ -410,7 +714,7 @@ async function boss() {
   });
   app.querySelectorAll('[data-rmm]').forEach(b => b.onclick = () => {
     const [gid, uid] = b.dataset.rmm.split('|');
-    if (confirm('Mitarbeiter aus dieser Gruppe entfernen?')) run(db.from('members').delete().eq('group_id', gid).eq('user_id', uid));
+    if (confirm(t('confirmRmMember'))) run(db.from('members').delete().eq('group_id', gid).eq('user_id', uid));
   });
   app.querySelectorAll('[data-objg]').forEach(sel => sel.onchange = () => {
     run(db.from('objects').update({group_id: sel.value || null}).eq('id', sel.dataset.objg));
@@ -419,7 +723,7 @@ async function boss() {
   if ($('saveFix')) click('saveFix', async () => {
     const startVal = $('fixStart').value;
     const endVal = $('fixEnd').value;
-    if (!startVal) return alert('Beginn fehlt.');
+    if (!startVal) return alert(t('startMissing'));
     const p_start_at = new Date(startVal).toISOString();
     const p_end_at = endVal ? new Date(endVal).toISOString() : null;
     const {error} = await db.rpc('fix_shift', {
@@ -434,27 +738,27 @@ async function boss() {
   if ($('copyCode')) click('copyCode', () => {
     const code = firm?.code || '';
     if (navigator.clipboard?.writeText) navigator.clipboard.writeText(code).catch(() => {});
-    prompt('Firmencode kopieren:', code);
+    prompt(t('copyPrompt'), code);
   });
   click('share', () => {
     const url = location.origin + location.pathname + '?c=' + firm.code;
-    const text = 'Hier kannst du dich für den Dienst an- und abmelden: ' + url;
-    if (navigator.share) navigator.share({text}).catch(() => {}); else prompt('Link kopieren:', url);
+    const text = t('inviteText') + url;
+    if (navigator.share) navigator.share({text}).catch(() => {}); else prompt(t('copyLinkPrompt'), url);
   });
   app.querySelectorAll('[data-qr]').forEach(b => b.onclick = () => {
     const box = $('qr'), o = objs.find(x => x.id === b.dataset.qr);
     box.hidden = false;
-    box.innerHTML = `<h2>${esc(o.name)}</h2><div id="code" style="display:inline-block"></div><p>Zum An- und Abmelden scannen</p>`;
+    box.innerHTML = `<h2>${esc(o.name)}</h2><div id="code" style="display:inline-block"></div><p>${t('qrScanText')}</p>`;
     new QRCode($('code'), {text: location.origin + location.pathname + '?o=' + o.id, width: 240, height: 240});
     box.scrollIntoView();
   });
   click('xls', () => {
-    const cell = t => '"' + String(t).replace(/^[=+@-]/, "'$&").replace(/"/g, '""') + '"';
-    const date = t => t ? new Date(t).toLocaleDateString('de-DE') : '';
-    const clock = t => t ? new Date(t).toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) : '';
-    const rows = [['Objekt', 'Mitarbeiter', 'Datum Anfang', 'Anfang', 'Datum Ende', 'Ende', 'Stunden']];
+    const cell = x => '"' + String(x).replace(/^[=+@-]/, "'$&").replace(/"/g, '""') + '"';
+    const date = x => x ? new Date(x).toLocaleDateString(loc()) : '';
+    const clock = x => x ? new Date(x).toLocaleTimeString(loc(), {hour:'2-digit', minute:'2-digit'}) : '';
+    const rows = [t('csvHeaders')];
     for (const o of objs) for (const p of people) for (const x of month.filter(x => x.object_id === o.id && x.user_id === p.id))
-      rows.push([o.name, p.name, date(x.start_at), clock(x.start_at), date(x.end_at), x.end_at ? clock(x.end_at) : 'läuft', x.end_at ? (span(x) / 3600000).toFixed(2).replace('.', ',') : '']);
+      rows.push([o.name, p.name, date(x.start_at), clock(x.start_at), date(x.end_at), x.end_at ? clock(x.end_at) : t('csvRunning'), x.end_at ? (span(x) / 3600000).toFixed(2).replace('.', ',') : '']);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(cell).join(';')).join('\r\n')], {type:'text/csv;charset=utf-8'}));
     a.download = 'LetsCheck-' + mon + '.csv';
@@ -468,7 +772,7 @@ async function boss() {
   bindChat();
   channel ||= db.channel('s').on('postgres_changes', {event:'*', schema:'public', table:'shifts'}, p => {
     if (p.eventType !== 'DELETE' && p.new) {
-      const text = p.new.end_at ? 'Neue Abmeldung' : 'Neue Anmeldung';
+      const text = p.new.end_at ? t('newCheckOutNotif') : t('newCheckInNotif');
       try { if (window.Notification?.permission === 'granted') new Notification(text); } catch (e) {}
     }
     render();
