@@ -25,8 +25,19 @@ select{font-size:1.2rem}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
-const db = supabase.createClient('https://djhxjivqssrwubopfyyk.supabase.co', 'sb_publishable_yFpzv387KgrLQmsG1nHEhA_udAre-BM');
 const app = document.getElementById('app');
+const showErr = (msg) => {
+  if (app) app.innerHTML = `<div class="card" style="border-color:#b3261e"><b style="color:#b3261e">Fehler beim Laden:</b><p style="word-break:break-word">${String(msg)}</p><button onclick="location.reload()">Neu laden</button></div>`;
+};
+window.onerror = (msg, src, line) => { showErr(`${msg} (Zeile ${line})`); };
+window.onunhandledrejection = (e) => { showErr(e.reason?.message || e.reason || 'Unbekannter Fehler'); };
+
+if (!window.supabase) {
+  showErr('Supabase-Skript konnte nicht geladen werden (CDN blockiert oder offline).');
+  throw new Error('Supabase missing');
+}
+
+const db = supabase.createClient('https://djhxjivqssrwubopfyyk.supabase.co', 'sb_publishable_yFpzv387KgrLQmsG1nHEhA_udAre-BM');
 const $ = id => document.getElementById(id);
 const v = id => $(id).value.trim();
 const esc = s => String(s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -39,6 +50,7 @@ const toLocalInput = t => {
   return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 let me, channel, timer, tab = 'Heute', editingShiftId = null;
+
 function tabs() {
   const where = {'Tagesübersicht':'Heute', 'Monatsstunden':'Stunden', 'Meldungen':'Heute', 'Gruppen':'Verwalten', 'Objekte':'Verwalten'};
   const panels = {}, nav = document.createElement('nav');
@@ -57,6 +69,7 @@ function tabs() {
   app.append(nav, ...Object.values(panels));
   [...nav.children].find(b => b.textContent === tab).click();
 }
+
 const scanned = new URLSearchParams(location.search).get('o');
 const store = (k, val) => { try { if (val !== undefined) localStorage.setItem(k, val); return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
 let invite = new URLSearchParams(location.search).get('c') || '';
@@ -75,18 +88,24 @@ const click = (id, fn) => $(id).onclick = fn;
 const get = async q => { const {data, error} = await q; if (error) alert(error.message); return data || []; };
 
 async function render() {
-  clearInterval(timer);
-  const {data:{user}} = await db.auth.getUser();
-  if (!user) return login();
-  [me] = await get(db.from('profiles').select().eq('id', user.id));
-  if (!me && invite && store('name')) {
-    const {error} = await db.rpc('join_firm', {invite, person: store('name')});
-    if (!error) return render();
+  try {
+    clearInterval(timer);
+    app.innerHTML = 'Lädt …';
+    const {data:{user}, error: authErr} = await db.auth.getUser();
+    if (authErr) return showErr('Auth-Fehler: ' + authErr.message);
+    if (!user) return login();
+    [me] = await get(db.from('profiles').select().eq('id', user.id));
+    if (!me && invite && store('name')) {
+      const {error} = await db.rpc('join_firm', {invite, person: store('name')});
+      if (!error) return render();
+    }
+    if (!me) return setup();
+    me.boss ? await boss() : await staff();
+    app.insertAdjacentHTML('beforeend', '<button id="bye">Ausloggen</button>');
+    click('bye', async () => { await db.auth.signOut(); location.reload(); });
+  } catch (e) {
+    showErr(e.message || e);
   }
-  if (!me) return setup();
-  me.boss ? await boss() : await staff();
-  app.insertAdjacentHTML('beforeend', '<button id="bye">Ausloggen</button>');
-  click('bye', async () => { await db.auth.signOut(); location.reload(); });
 }
 
 function welcome() {
