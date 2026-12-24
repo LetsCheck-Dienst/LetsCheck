@@ -25,7 +25,6 @@ select{font-size:1.2rem}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
-// HIER deine Daten aus Supabase (Project Settings > API) eintragen
 const db = supabase.createClient('https://djhxjivqssrwubopfyyk.supabase.co', 'sb_publishable_yFpzv387KgrLQmsG1nHEhA_udAre-BM');
 const app = document.getElementById('app');
 const $ = id => document.getElementById(id);
@@ -249,8 +248,7 @@ async function boss() {
     for (const o of objs) for (const p of people) for (const x of month.filter(x => x.object_id === o.id && x.user_id === p.id))
       rows.push([o.name, p.name, date(x.start_at), clock(x.start_at), date(x.end_at), x.end_at ? clock(x.end_at) : 'läuft', x.end_at ? (span(x) / 3600000).toFixed(2).replace('.', ',') : '']);
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob(['﻿' + rows.map(r => r.map(cell).join(';')).join('
-')], {type:'text/csv;charset=utf-8'}));
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(cell).join(';')).join('\r\n')], {type:'text/csv;charset=utf-8'}));
     a.download = 'LetsCheck-' + mon + '.csv';
     a.click();
   });
