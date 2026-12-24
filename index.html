@@ -6,7 +6,7 @@
 :root{color-scheme:light dark}
 body{font:16px/1.5 system-ui,sans-serif;max-width:600px;margin:auto;padding:16px}
 h1{border-bottom:6px solid #f2b705}
-input,select,button{font:inherit;width:100%;box-sizing:border-box;padding:10px;margin-top:8px}
+input,select,button,textarea{font:inherit;width:100%;box-sizing:border-box;padding:10px;margin-top:8px}
 li{margin:6px 0}
 nav{display:flex;gap:6px;position:sticky;top:0;background:Canvas;padding:6px 0;z-index:2}
 .active{background:#f2b705;color:#000;font-weight:700}
@@ -21,6 +21,12 @@ select{font-size:1.2rem}
 .card{border:1px solid #888;border-radius:10px;padding:12px;margin:10px 0}
 .warn{color:#d97706;font-weight:700}
 .danger{background:#b3261e;color:#fff;border:0;border-radius:6px}
+.badge{display:inline-block;background:#f2b705;color:#000;font-size:.75rem;font-weight:700;padding:2px 6px;border-radius:4px;margin-left:4px}
+.chat-box{border:1px solid #888;border-radius:10px;padding:10px;max-height:360px;overflow-y:auto;margin:10px 0}
+.msg{padding:8px 10px;border-radius:8px;margin:6px 0;border:1px solid #666;max-width:85%}
+.msg.mine{margin-left:auto;background:#13795b;color:#fff;border-color:#13795b}
+.msg .meta{font-size:.75rem;opacity:.8;margin-bottom:2px}
+.msg .body{white-space:pre-wrap;word-break:break-word}
 </style></head><body>
 <h1>LetsCheck-Dienst</h1><div id="app">Lädt …</div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -50,25 +56,39 @@ const toLocalInput = t => {
   const pad = n => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
-let me, channel, timer, tab = 'Heute', editingShiftId = null;
+let me, channel, chatChannel, timer, tab = 'Heute', staffTab = 'Dienst', editingShiftId = null;
 
-function tabs() {
-  const where = {'Tagesübersicht':'Heute', 'Monatsstunden':'Stunden', 'Meldungen':'Heute', 'Gruppen':'Verwalten', 'Objekte':'Verwalten'};
+function makeTabs(names, map, currentTab, onTab) {
   const panels = {}, nav = document.createElement('nav');
-  for (const n of ['Heute', 'Stunden', 'Verwalten']) {
+  for (const n of names) {
     panels[n] = document.createElement('section');
     const b = document.createElement('button');
     b.textContent = n;
-    b.onclick = () => { tab = n; for (const k in panels) panels[k].hidden = k !== n; [...nav.children].forEach(c => c.className = c === b ? 'active' : ''); };
+    b.onclick = () => {
+      onTab(n);
+      for (const k in panels) panels[k].hidden = k !== n;
+      [...nav.children].forEach(c => c.className = c === b ? 'active' : '');
+      if (n === 'Chat') { const box = $('chatBox'); if (box) box.scrollTop = box.scrollHeight; }
+    };
     nav.append(b);
   }
-  let current = 'Verwalten';
+  let current = names[0];
   for (const el of [...app.children]) {
-    if (el.tagName === 'H2') current = where[el.textContent] || current;
+    if (el.tagName === 'H2') current = map[el.textContent] || current;
     panels[current].append(el);
   }
   app.append(nav, ...Object.values(panels));
-  [...nav.children].find(b => b.textContent === tab).click();
+  [...nav.children].find(b => b.textContent === currentTab)?.click();
+}
+
+function tabs() {
+  const where = {
+    'Tagesübersicht':'Heute', 'Meldungen':'Heute',
+    'Monatsstunden':'Stunden',
+    'Chat':'Chat',
+    'Team & Admins':'Verwalten', 'Gruppen':'Verwalten', 'Objekte':'Verwalten'
+  };
+  makeTabs(['Heute', 'Stunden', 'Chat', 'Verwalten'], where, tab, n => tab = n);
 }
 
 const scanned = new URLSearchParams(location.search).get('o');
@@ -87,6 +107,52 @@ async function run(request) {
 }
 const click = (id, fn) => $(id).onclick = fn;
 const get = async q => { const {data, error} = await q; if (error) alert(error.message); return data || []; };
+
+function subscribeChat() {
+  if (chatChannel) return;
+  chatChannel = db.channel('chat').on('postgres_changes', {event:'INSERT', schema:'public', table:'messages'}, p => {
+    if (p.new && me && p.new.firm_id === me.firm_id) {
+      if (p.new.sender_id !== me.id) {
+        try { if (window.Notification?.permission === 'granted') new Notification('Neue Nachricht im Team-Chat'); } catch (e) {}
+      }
+      render();
+    }
+  }).subscribe();
+}
+
+async function chatHtml(allProfiles) {
+  const msgs = await get(db.from('messages').select().order('created_at', {ascending:true}).limit(100));
+  const pName = id => esc(allProfiles.find(p => p.id === id)?.name || 'Unbekannt');
+  const isBoss = id => allProfiles.find(p => p.id === id)?.boss;
+  return `<h2>Chat</h2>
+  <div class="chat-box" id="chatBox">
+    ${msgs.length ? msgs.map(m => {
+      const mine = m.sender_id === me.id;
+      return `<div class="msg ${mine ? 'mine' : ''}">
+        <div class="meta"><b>${pName(m.sender_id)}</b>${isBoss(m.sender_id) ? ' <span class="badge">Admin</span>' : ''} · ${time(m.created_at)}</div>
+        <div class="body">${esc(m.body)}</div>
+      </div>`;
+    }).join('') : '<p style="opacity:.7">Noch keine Nachrichten. Schreib die erste!</p>'}
+  </div>
+  <input id="chatMsg" placeholder="Nachricht schreiben …" maxlength="1000">
+  <button id="chatSend">Senden</button>`;
+}
+
+function bindChat() {
+  const send = async () => {
+    const text = v('chatMsg');
+    if (!text) return;
+    $('chatMsg').value = '';
+    const {error} = await db.from('messages').insert({firm_id: me.firm_id, sender_id: me.id, body: text});
+    if (error) return alert(error.message);
+    render();
+  };
+  if ($('chatSend')) click('chatSend', send);
+  if ($('chatMsg')) $('chatMsg').onkeydown = e => { if (e.key === 'Enter') send(); };
+  const box = $('chatBox');
+  if (box) box.scrollTop = box.scrollHeight;
+  subscribeChat();
+}
 
 async function render() {
   try {
@@ -149,9 +215,11 @@ async function staff() {
   const month = await get(db.from('shifts').select('start_at, end_at, objects(name)').eq('user_id', me.id).gte('start_at', monthStart()).order('start_at', {ascending:false}));
   const mine = (await get(db.from('members').select().eq('user_id', me.id))).map(m => String(m.group_id));
   const allObjs = await get(db.from('objects').select());
+  const allProfiles = await get(db.from('profiles').select());
   const objs = allObjs.filter(o => !o.group_id || mine.includes(String(o.group_id)));
   const dShort = t => new Date(t).toLocaleDateString('de-DE', {weekday:'short', day:'2-digit', month:'2-digit'});
   const hShort = t => new Date(t).toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'});
+  const chatSection = await chatHtml(allProfiles);
 
   app.innerHTML = `<h2>Hallo ${esc(me.name)}</h2>` + (open
     ? `<p>Im Dienst: <b>${esc(open.objects?.name || 'Objekt')}</b> seit ${time(open.start_at)}</p><div class="clock" id="clock">${dur(span(open))}</div><button id="go" class="big stop">Abmelden</button>`
@@ -163,7 +231,8 @@ async function staff() {
     + (month.length
         ? `<table><tr><th>Tag</th><th>Objekt</th><th>Zeit</th><th>Dauer</th></tr>${month.map(x => `<tr><td>${dShort(x.start_at)}</td><td>${esc(x.objects?.name || '-')}</td><td>${hShort(x.start_at)}–${x.end_at ? hShort(x.end_at) : '<span class="warn">läuft</span>'}</td><td>${dur(span(x))}</td></tr>`).join('')}</table>`
         : `<p>Noch keine Schichten diesen Monat.</p>`)
-    + `</div>`;
+    + `</div>`
+    + chatSection;
 
   if (!open && objs.length === 1 && $('obj')) {
     $('obj').hidden = true;
@@ -189,12 +258,15 @@ async function staff() {
     try { localStorage.setItem('obj', v('obj')); } catch (e) {}
     run(db.rpc('check_in', {obj: v('obj')}));
   });
+  makeTabs(['Dienst', 'Chat'], {'Chat':'Chat'}, staffTab, n => staffTab = n);
+  bindChat();
 }
 
 async function boss() {
   const [firm] = await get(db.from('firms').select());
   const groups = await get(db.from('groups').select('*, members(user_id)'));
-  const people = await get(db.from('profiles').select().eq('boss', false));
+  const allProfiles = await get(db.from('profiles').select());
+  const people = allProfiles.filter(p => !p.boss);
   const objs = await get(db.from('objects').select());
   const shifts = await get(db.from('shifts').select('*, profiles(name), objects(name)').order('start_at', {ascending:false}).limit(50));
   const openShifts = shifts.filter(s => !s.end_at);
@@ -211,14 +283,15 @@ async function boss() {
   const h = t => new Date(t).toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'});
   const report = o => {
     const all = month.filter(x => x.object_id === o.id);
-    return `<details><summary><b>${esc(o.name)}: ${sum(all)}</b></summary>${people.map(p => {
+    return `<details><summary><b>${esc(o.name)}: ${sum(all)}</b></summary>${allProfiles.map(p => {
       const l = all.filter(x => x.user_id === p.id);
       return l.length ? `<h4>${esc(p.name)}: ${sum(l)}</h4><table><tr><th>Tag</th><th>Anfang</th><th>Ende</th><th>Stunden</th><th></th></tr>${l.map(x => `<tr><td>${d(x.start_at)}</td><td>${h(x.start_at)}</td><td>${x.end_at ? h(x.end_at) + (d(x.end_at) !== d(x.start_at) ? ' (+1)' : '') : '<span class="warn">läuft</span>'}</td><td>${dur(span(x))}</td><td><button class="mini" data-edit="${x.id}">Korrigieren</button></td></tr>`).join('')}</table>` : '';
     }).join('') || '<p>Keine Dienste.</p>'}<p><b>Monat ${esc(o.name)} gesamt: ${sum(all)}</b></p></details>`;
   };
   const editShift = shifts.find(x => String(x.id) === String(editingShiftId)) || month.find(x => String(x.id) === String(editingShiftId));
-  const name = id => esc(people.find(p => p.id === id)?.name || '?');
+  const name = id => esc(allProfiles.find(p => p.id === id)?.name || '?');
   const gName = gid => gid ? esc(groups.find(g => String(g.id) === String(gid))?.name || 'Gruppe') : 'Für alle';
+  const chatSection = await chatHtml(allProfiles);
 
   app.innerHTML = `<div class="card"><b>Firmencode für Mitarbeiter:</b> <span style="font-size:1.3rem;letter-spacing:1px">${esc(firm?.code || '')}</span><button id="copyCode" class="mini" style="margin-left:8px">Kopieren</button></div>
   <button id="share">Mitarbeiter einladen (Link senden)</button>
@@ -239,6 +312,9 @@ async function boss() {
   <p>Gesamt alle Mitarbeiter: <b>${sum(month)}</b></p>
   <h2>Meldungen</h2><ul>${shifts.map(s => `<li>${esc(s.profiles.name)}, ${esc(s.objects.name)}: ${time(s.start_at)} bis ${s.end_at ? time(s.end_at) : '<b class="warn">im Dienst</b>'} <button class="mini" data-edit="${s.id}">Korrigieren</button></li>`).join('')}</ul>
   <button id="push">Benachrichtigungen erlauben</button>
+  ${chatSection}
+  <h2>Team & Admins</h2>
+  <div class="card"><ul>${allProfiles.map(p => `<li><b>${esc(p.name)}</b> ${p.boss ? '<span class="badge">Admin</span>' : ''} ${p.id === me.id ? '<span style="opacity:.7">(Du)</span>' : `<button class="mini" data-role="${p.id}|${p.boss ? 'false' : 'true'}" style="margin-left:6px">${p.boss ? 'Admin entfernen' : 'Als Admin hinzufügen'}</button>`}</li>`).join('')}</ul></div>
   <h2>Gruppen</h2>
   <ul>${groups.map(g => `<li><b>${esc(g.name)}</b>: ${g.members.map(m => `${name(m.user_id)} <button class="mini" data-rmm="${g.id}|${m.user_id}">×</button>`).join(', ') || 'keine Mitglieder'} <button class="mini danger" data-delg="${g.id}" style="margin-left:6px">Gruppe löschen</button></li>`).join('')}</ul>
   <input id="gname" placeholder="Neue Gruppe"><button id="addg">Gruppe anlegen</button>
@@ -253,6 +329,12 @@ async function boss() {
 
   $('day').onchange = e => { if (e.target.value) { day = e.target.value; render(); } };
   $('mon').onchange = e => { if (e.target.value) { mon = e.target.value; render(); } };
+  app.querySelectorAll('[data-role]').forEach(b => b.onclick = () => {
+    const [uid, makeBoss] = b.dataset.role.split('|');
+    const isBoss = makeBoss === 'true';
+    const msg = isBoss ? 'Diese Person wirklich zum Admin machen?' : 'Admin-Rechte wirklich entfernen?';
+    if (confirm(msg)) run(db.rpc('set_admin', {target_user: uid, make_boss: isBoss}));
+  });
   app.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
     editingShiftId = b.dataset.edit;
     render();
@@ -329,6 +411,7 @@ async function boss() {
   click('addo', () => v('oname') && run(db.from('objects').insert({firm_id: me.firm_id, name: v('oname'), group_id: v('og') || null})));
   click('push', () => window.Notification?.requestPermission());
   tabs();
+  bindChat();
   channel ||= db.channel('s').on('postgres_changes', {event:'*', schema:'public', table:'shifts'}, p => {
     if (p.eventType !== 'DELETE' && p.new) {
       const text = p.new.end_at ? 'Neue Abmeldung' : 'Neue Anmeldung';
