@@ -56,7 +56,7 @@ const toLocalInput = t => {
   const pad = n => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
-let me, channel, chatChannel, timer, tab = 'Heute', staffTab = 'Dienst', editingShiftId = null;
+let me, channel, chatChannel, timer, tab = 'Heute', staffTab = 'Dienst', chatRoom = 'firm', editingShiftId = null;
 
 function makeTabs(names, map, currentTab, onTab) {
   const panels = {}, nav = document.createElement('nav');
@@ -113,18 +113,30 @@ function subscribeChat() {
   chatChannel = db.channel('chat').on('postgres_changes', {event:'INSERT', schema:'public', table:'messages'}, p => {
     if (p.new && me && p.new.firm_id === me.firm_id) {
       if (p.new.sender_id !== me.id) {
-        try { if (window.Notification?.permission === 'granted') new Notification('Neue Nachricht im Team-Chat'); } catch (e) {}
+        try { if (window.Notification?.permission === 'granted') new Notification('Neue Nachricht im Chat'); } catch (e) {}
       }
       render();
     }
   }).subscribe();
 }
 
-async function chatHtml(allProfiles) {
-  const msgs = await get(db.from('messages').select().order('created_at', {ascending:true}).limit(100));
+async function chatHtml(allProfiles, groups, mineGroupIds) {
+  const availableGroups = me.boss
+    ? groups
+    : groups.filter(g => mineGroupIds.includes(String(g.id)));
+  if (chatRoom !== 'firm' && !availableGroups.some(g => String(g.id) === String(chatRoom))) {
+    chatRoom = 'firm';
+  }
+  const q = db.from('messages').select().order('created_at', {ascending:true}).limit(100);
+  const msgs = chatRoom === 'firm'
+    ? await get(q.is('group_id', null))
+    : await get(q.eq('group_id', chatRoom));
   const pName = id => esc(allProfiles.find(p => p.id === id)?.name || 'Unbekannt');
   const isBoss = id => allProfiles.find(p => p.id === id)?.boss;
+  const roomOpts = `<option value="firm" ${chatRoom === 'firm' ? 'selected' : ''}>Alle (Firmen-Chat)</option>`
+    + availableGroups.map(g => `<option value="${g.id}" ${String(chatRoom) === String(g.id) ? 'selected' : ''}>Gruppe: ${esc(g.name)}</option>`).join('');
   return `<h2>Chat</h2>
+  <select id="chatRoom">${roomOpts}</select>
   <div class="chat-box" id="chatBox">
     ${msgs.length ? msgs.map(m => {
       const mine = m.sender_id === me.id;
@@ -132,18 +144,28 @@ async function chatHtml(allProfiles) {
         <div class="meta"><b>${pName(m.sender_id)}</b>${isBoss(m.sender_id) ? ' <span class="badge">Admin</span>' : ''} · ${time(m.created_at)}</div>
         <div class="body">${esc(m.body)}</div>
       </div>`;
-    }).join('') : '<p style="opacity:.7">Noch keine Nachrichten. Schreib die erste!</p>'}
+    }).join('') : '<p style="opacity:.7">Noch keine Nachrichten in diesem Raum. Schreib die erste!</p>'}
   </div>
   <input id="chatMsg" placeholder="Nachricht schreiben …" maxlength="1000">
   <button id="chatSend">Senden</button>`;
 }
 
 function bindChat() {
+  if ($('chatRoom')) $('chatRoom').onchange = e => {
+    chatRoom = e.target.value;
+    render();
+  };
   const send = async () => {
     const text = v('chatMsg');
     if (!text) return;
     $('chatMsg').value = '';
-    const {error} = await db.from('messages').insert({firm_id: me.firm_id, sender_id: me.id, body: text});
+    const payload = {
+      firm_id: me.firm_id,
+      sender_id: me.id,
+      group_id: chatRoom === 'firm' ? null : chatRoom,
+      body: text
+    };
+    const {error} = await db.from('messages').insert(payload);
     if (error) return alert(error.message);
     render();
   };
@@ -216,10 +238,11 @@ async function staff() {
   const mine = (await get(db.from('members').select().eq('user_id', me.id))).map(m => String(m.group_id));
   const allObjs = await get(db.from('objects').select());
   const allProfiles = await get(db.from('profiles').select());
+  const groups = await get(db.from('groups').select());
   const objs = allObjs.filter(o => !o.group_id || mine.includes(String(o.group_id)));
   const dShort = t => new Date(t).toLocaleDateString('de-DE', {weekday:'short', day:'2-digit', month:'2-digit'});
   const hShort = t => new Date(t).toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'});
-  const chatSection = await chatHtml(allProfiles);
+  const chatSection = await chatHtml(allProfiles, groups, mine);
 
   app.innerHTML = `<h2>Hallo ${esc(me.name)}</h2>` + (open
     ? `<p>Im Dienst: <b>${esc(open.objects?.name || 'Objekt')}</b> seit ${time(open.start_at)}</p><div class="clock" id="clock">${dur(span(open))}</div><button id="go" class="big stop">Abmelden</button>`
@@ -291,7 +314,7 @@ async function boss() {
   const editShift = shifts.find(x => String(x.id) === String(editingShiftId)) || month.find(x => String(x.id) === String(editingShiftId));
   const name = id => esc(allProfiles.find(p => p.id === id)?.name || '?');
   const gName = gid => gid ? esc(groups.find(g => String(g.id) === String(gid))?.name || 'Gruppe') : 'Für alle';
-  const chatSection = await chatHtml(allProfiles);
+  const chatSection = await chatHtml(allProfiles, groups, []);
 
   app.innerHTML = `<div class="card"><b>Firmencode für Mitarbeiter:</b> <span style="font-size:1.3rem;letter-spacing:1px">${esc(firm?.code || '')}</span><button id="copyCode" class="mini" style="margin-left:8px">Kopieren</button></div>
   <button id="share">Mitarbeiter einladen (Link senden)</button>
