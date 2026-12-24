@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wachbuch</title>
+<style>
+:root{color-scheme:light dark}
+body{font:16px/1.5 system-ui,sans-serif;max-width:600px;margin:auto;padding:16px}
+h1{border-bottom:6px solid #f2b705}
+input,select,button{font:inherit;width:100%;box-sizing:border-box;padding:10px;margin-top:8px}
+li{margin:6px 0}
+</style></head><body>
+<h1>Wachbuch</h1><div id="app">Lädt …</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// HIER deine Daten aus Supabase (Project Settings > API) eintragen
+const db = supabase.createClient('https://djhxjivqssrwubopfyyk.supabase.co', 'sb_publishable_yFpzv387KgrLQmsG1nHEhA_udAre-BM');
+const app = document.getElementById('app');
+const $ = id => document.getElementById(id);
+const v = id => $(id).value.trim();
+const esc = s => String(s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
+const opts = list => list.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('');
+const time = t => new Date(t).toLocaleString('de-DE', {dateStyle:'short', timeStyle:'short'});
+let me, channel;
+
+async function run(request) {
+  const {error} = await request;
+  if (error) alert(error.message); else render();
+}
+const click = (id, fn) => $(id).onclick = fn;
+const get = async q => { const {data, error} = await q; if (error) alert(error.message); return data || []; };
+
+async function render() {
+  const {data:{user}} = await db.auth.getUser();
+  if (!user) return login();
+  [me] = await get(db.from('profiles').select().eq('id', user.id));
+  if (!me) return setup();
+  me.boss ? await boss() : await staff();
+  app.insertAdjacentHTML('beforeend', '<button id="bye">Ausloggen</button>');
+  click('bye', async () => { await db.auth.signOut(); location.reload(); });
+}
+
+function login() {
+  app.innerHTML = `<input id="mail" type="email" placeholder="E-Mail"><input id="pw" type="password" placeholder="Passwort">
+  <button id="in">Einloggen</button><button id="up">Neu registrieren</button>`;
+  const cred = () => ({email: v('mail'), password: $('pw').value});
+  click('in', () => run(db.auth.signInWithPassword(cred())));
+  click('up', () => run(db.auth.signUp(cred())));
+}
+
+function setup() {
+  app.innerHTML = `<input id="name" placeholder="Dein Name">
+  <input id="code" placeholder="Firmencode (für Mitarbeiter)"><button id="join">Firma beitreten</button>
+  <input id="firm" placeholder="Firmenname (für Chefs)"><button id="new">Firma anlegen</button>`;
+  click('join', () => v('name') && run(db.rpc('join_firm', {invite: v('code'), person: v('name')})));
+  click('new', () => v('name') && v('firm') && run(db.rpc('create_firm', {firm: v('firm'), person: v('name')})));
+}
+
+async function staff() {
+  const [open] = await get(db.from('shifts').select('start_at, objects(name)').eq('user_id', me.id).is('end_at', null));
+  const mine = (await get(db.from('members').select().eq('user_id', me.id))).map(m => m.group_id);
+  const objs = (await get(db.from('objects').select())).filter(o => !o.group_id || mine.includes(o.group_id));
+  app.innerHTML = open
+    ? `<p>Im Dienst: <b>${esc(open.objects.name)}</b> seit ${time(open.start_at)}</p><button id="go">Abmelden</button>`
+    : `<select id="obj">${opts(objs)}</select><button id="go">Anmelden</button>`;
+  click('go', () => run(open ? db.rpc('check_out') : db.rpc('check_in', {obj: v('obj')})));
+}
+
+async function boss() {
+  const [firm] = await get(db.from('firms').select());
+  const groups = await get(db.from('groups').select('*, members(user_id)'));
+  const people = await get(db.from('profiles').select().eq('boss', false));
+  const objs = await get(db.from('objects').select());
+  const shifts = await get(db.from('shifts').select('*, profiles(name), objects(name)').order('start_at', {ascending:false}).limit(50));
+  const name = id => esc(people.find(p => p.id === id)?.name || '?');
+  app.innerHTML = `<p>Firmencode für Mitarbeiter: <b>${firm.code}</b></p>
+  <h2>Meldungen</h2><ul>${shifts.map(s => `<li>${esc(s.profiles.name)}, ${esc(s.objects.name)}: ${time(s.start_at)} bis ${s.end_at ? time(s.end_at) : '<b>im Dienst</b>'}</li>`).join('')}</ul>
+  <button id="push">Benachrichtigungen erlauben</button>
+  <h2>Gruppen</h2><ul>${groups.map(g => `<li><b>${esc(g.name)}</b>: ${g.members.map(m => name(m.user_id)).join(', ')}</li>`).join('')}</ul>
+  <input id="gname" placeholder="Neue Gruppe"><button id="addg">Gruppe anlegen</button>
+  <select id="p">${opts(people)}</select><select id="g">${opts(groups)}</select><button id="addm">Mitarbeiter zur Gruppe hinzufügen</button>
+  <h2>Objekte</h2><ul>${objs.map(o => `<li>${esc(o.name)}</li>`).join('')}</ul>
+  <input id="oname" placeholder="Neues Objekt"><select id="og"><option value="">Für alle</option>${opts(groups)}</select><button id="addo">Objekt anlegen</button>`;
+  click('addg', () => v('gname') && run(db.from('groups').insert({firm_id: me.firm_id, name: v('gname')})));
+  click('addm', () => run(db.from('members').upsert({group_id: v('g'), user_id: v('p')}, {ignoreDuplicates:true})));
+  click('addo', () => v('oname') && run(db.from('objects').insert({firm_id: me.firm_id, name: v('oname'), group_id: v('og') || null})));
+  click('push', () => window.Notification?.requestPermission());
+  channel ||= db.channel('s').on('postgres_changes', {event:'*', schema:'public', table:'shifts'}, p => {
+    const text = p.new.end_at ? 'Neue Abmeldung' : 'Neue Anmeldung';
+    try { if (window.Notification?.permission === 'granted') new Notification(text); } catch (e) {}
+    render();
+  }).subscribe();
+}
+render();
+</script></body></html>
