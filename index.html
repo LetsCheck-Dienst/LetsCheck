@@ -177,7 +177,8 @@ async function boss() {
   };
   const editShift = shifts.find(x => String(x.id) === String(editingShiftId)) || month.find(x => String(x.id) === String(editingShiftId));
   const name = id => esc(people.find(p => p.id === id)?.name || '?');
-  app.innerHTML = `<button id="share">Mitarbeiter einladen (Link senden)</button>
+  app.innerHTML = `<div class="card"><b>Firmencode für Mitarbeiter:</b> <span style="font-size:1.3rem;letter-spacing:1px">${esc(firm?.code || '')}</span><button id="copyCode" class="mini" style="margin-left:8px">Kopieren</button></div>
+  <button id="share">Mitarbeiter einladen (Link senden)</button>
   <h2>Tagesübersicht</h2><input id="day" type="date" value="${day}">
   ${objs.map(o => `<p><b>${esc(o.name)}</b><br>${today.filter(x => x.object_id === o.id).map(x => `${esc(x.profiles.name)}: ${time(x.start_at)} bis ${x.end_at ? time(x.end_at) : '<span class="warn">jetzt</span>'} <button class="mini" data-edit="${x.id}">Korrigieren</button>`).join('<br>') || 'Niemand angemeldet'}</p>`).join('')}
   ${openShifts.length ? `<div class="card"><div class="warn">Offene Schichten (${openShifts.length})</div>${openShifts.map(s => `<p>${esc(s.profiles.name)} (${esc(s.objects.name)}) seit ${time(s.start_at)} <button class="mini" data-edit="${s.id}">Jetzt beenden</button></p>`).join('')}</div>` : ''}
@@ -223,6 +224,11 @@ async function boss() {
     editingShiftId = null;
     render();
   });
+  if ($('copyCode')) click('copyCode', () => {
+    const code = firm?.code || '';
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(code).catch(() => {});
+    prompt('Firmencode kopieren:', code);
+  });
   click('share', () => {
     const url = location.origin + location.pathname + '?c=' + firm.code;
     const text = 'Hier kannst du dich für den Dienst an- und abmelden: ' + url;
@@ -243,7 +249,8 @@ async function boss() {
     for (const o of objs) for (const p of people) for (const x of month.filter(x => x.object_id === o.id && x.user_id === p.id))
       rows.push([o.name, p.name, date(x.start_at), clock(x.start_at), date(x.end_at), x.end_at ? clock(x.end_at) : 'läuft', x.end_at ? (span(x) / 3600000).toFixed(2).replace('.', ',') : '']);
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(cell).join(';')).join('\r\n')], {type:'text/csv;charset=utf-8'}));
+    a.href = URL.createObjectURL(new Blob(['﻿' + rows.map(r => r.map(cell).join(';')).join('
+')], {type:'text/csv;charset=utf-8'}));
     a.download = 'LetsCheck-' + mon + '.csv';
     a.click();
   });
