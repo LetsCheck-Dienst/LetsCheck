@@ -20,6 +20,7 @@ select{font-size:1.2rem}
 .mini{width:auto;padding:4px 8px;margin:0;font-size:.85rem}
 .card{border:1px solid #888;border-radius:10px;padding:12px;margin:10px 0}
 .warn{color:#d97706;font-weight:700}
+.danger{background:#b3261e;color:#fff;border:0;border-radius:6px}
 </style></head><body>
 <h1>LetsCheck-Dienst</h1><div id="app">Lädt …</div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -145,22 +146,44 @@ function setup() {
 
 async function staff() {
   const [open] = await get(db.from('shifts').select('start_at, end_at, objects(name)').eq('user_id', me.id).is('end_at', null));
-  const month = await get(db.from('shifts').select().eq('user_id', me.id).gte('start_at', monthStart()).order('start_at', {ascending:false}));
-  const mine = (await get(db.from('members').select().eq('user_id', me.id))).map(m => m.group_id);
-  const objs = (await get(db.from('objects').select())).filter(o => !o.group_id || mine.includes(o.group_id));
+  const month = await get(db.from('shifts').select('start_at, end_at, objects(name)').eq('user_id', me.id).gte('start_at', monthStart()).order('start_at', {ascending:false}));
+  const mine = (await get(db.from('members').select().eq('user_id', me.id))).map(m => String(m.group_id));
+  const allObjs = await get(db.from('objects').select());
+  const objs = allObjs.filter(o => !o.group_id || mine.includes(String(o.group_id)));
+  const dShort = t => new Date(t).toLocaleDateString('de-DE', {weekday:'short', day:'2-digit', month:'2-digit'});
+  const hShort = t => new Date(t).toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'});
+
   app.innerHTML = `<h2>Hallo ${esc(me.name)}</h2>` + (open
-    ? `<p>Im Dienst: <b>${esc(open.objects.name)}</b> seit ${time(open.start_at)}</p><div class="clock" id="clock">${dur(span(open))}</div><button id="go" class="big stop">Abmelden</button>`
-    : `<select id="obj">${opts(objs)}</select><button id="go" class="big">Anmelden</button>`)
-    + `<p>Diesen Monat: <b>${sum(month)}</b></p>`;
-  if (!open && objs.length === 1) $('obj').hidden = true, $('go').textContent = 'Anmelden: ' + objs[0].name;
-  if (open) timer = setInterval(() => { if ($('clock')) $('clock').textContent = dur(span(open)); }, 15000);
-  else try { const last = localStorage.getItem('obj'); if (objs.some(o => o.id === last)) $('obj').value = last; } catch (e) {}
-  if (!open && scanned) {
-    const o = objs.find(x => x.id === scanned);
-    if (o) $('obj').value = o.id, $('obj').hidden = true, $('go').textContent = 'Anmelden: ' + o.name;
-    else app.insertAdjacentHTML('afterbegin', '<p><b>Dieses Objekt ist dir nicht zugewiesen. Bitte melde dich beim Chef.</b></p>');
+    ? `<p>Im Dienst: <b>${esc(open.objects?.name || 'Objekt')}</b> seit ${time(open.start_at)}</p><div class="clock" id="clock">${dur(span(open))}</div><button id="go" class="big stop">Abmelden</button>`
+    : (objs.length
+        ? `<select id="obj">${opts(objs)}</select><button id="go" class="big">Anmelden</button>`
+        : `<div class="card warn">Dir ist aktuell noch kein Objekt zugewiesen. Bitte melde dich beim Chef.</div>`))
+    + `<p>Diesen Monat: <b>${sum(month)}</b></p>`
+    + `<div class="card"><h3>Meine Schichten (diesen Monat)</h3>`
+    + (month.length
+        ? `<table><tr><th>Tag</th><th>Objekt</th><th>Zeit</th><th>Dauer</th></tr>${month.map(x => `<tr><td>${dShort(x.start_at)}</td><td>${esc(x.objects?.name || '-')}</td><td>${hShort(x.start_at)}–${x.end_at ? hShort(x.end_at) : '<span class="warn">läuft</span>'}</td><td>${dur(span(x))}</td></tr>`).join('')}</table>`
+        : `<p>Noch keine Schichten diesen Monat.</p>`)
+    + `</div>`;
+
+  if (!open && objs.length === 1 && $('obj')) {
+    $('obj').hidden = true;
+    $('go').textContent = 'Anmelden: ' + objs[0].name;
   }
-  click('go', () => {
+  if (open) timer = setInterval(() => { if ($('clock')) $('clock').textContent = dur(span(open)); }, 15000);
+  else if ($('obj')) {
+    try { const last = localStorage.getItem('obj'); if (objs.some(o => String(o.id) === String(last))) $('obj').value = last; } catch (e) {}
+  }
+  if (!open && scanned && objs.length) {
+    const o = objs.find(x => String(x.id) === String(scanned));
+    if (o) {
+      $('obj').value = o.id;
+      $('obj').hidden = true;
+      $('go').textContent = 'Anmelden: ' + o.name;
+    } else {
+      app.insertAdjacentHTML('afterbegin', '<div class="card warn">Dieses Objekt ist dir nicht zugewiesen. Bitte melde dich beim Chef.</div>');
+    }
+  }
+  if ($('go')) click('go', () => {
     if (open) return confirm('Jetzt abmelden?') && run(db.rpc('check_out'));
     if (!v('obj')) return alert('Noch kein Objekt freigegeben.');
     try { localStorage.setItem('obj', v('obj')); } catch (e) {}
@@ -195,6 +218,8 @@ async function boss() {
   };
   const editShift = shifts.find(x => String(x.id) === String(editingShiftId)) || month.find(x => String(x.id) === String(editingShiftId));
   const name = id => esc(people.find(p => p.id === id)?.name || '?');
+  const gName = gid => gid ? esc(groups.find(g => String(g.id) === String(gid))?.name || 'Gruppe') : 'Für alle';
+
   app.innerHTML = `<div class="card"><b>Firmencode für Mitarbeiter:</b> <span style="font-size:1.3rem;letter-spacing:1px">${esc(firm?.code || '')}</span><button id="copyCode" class="mini" style="margin-left:8px">Kopieren</button></div>
   <button id="share">Mitarbeiter einladen (Link senden)</button>
   <h2>Tagesübersicht</h2><input id="day" type="date" value="${day}">
@@ -214,17 +239,37 @@ async function boss() {
   <p>Gesamt alle Mitarbeiter: <b>${sum(month)}</b></p>
   <h2>Meldungen</h2><ul>${shifts.map(s => `<li>${esc(s.profiles.name)}, ${esc(s.objects.name)}: ${time(s.start_at)} bis ${s.end_at ? time(s.end_at) : '<b class="warn">im Dienst</b>'} <button class="mini" data-edit="${s.id}">Korrigieren</button></li>`).join('')}</ul>
   <button id="push">Benachrichtigungen erlauben</button>
-  <h2>Gruppen</h2><ul>${groups.map(g => `<li><b>${esc(g.name)}</b>: ${g.members.map(m => name(m.user_id)).join(', ')}</li>`).join('')}</ul>
+  <h2>Gruppen</h2>
+  <ul>${groups.map(g => `<li><b>${esc(g.name)}</b>: ${g.members.map(m => `${name(m.user_id)} <button class="mini" data-rmm="${g.id}|${m.user_id}">×</button>`).join(', ') || 'keine Mitglieder'} <button class="mini danger" data-delg="${g.id}" style="margin-left:6px">Gruppe löschen</button></li>`).join('')}</ul>
   <input id="gname" placeholder="Neue Gruppe"><button id="addg">Gruppe anlegen</button>
   <select id="p">${opts(people)}</select><select id="g">${opts(groups)}</select><button id="addm">Mitarbeiter zur Gruppe hinzufügen</button>
-  <h2>Objekte</h2>${objs.map(o => `<button data-qr="${o.id}">QR-Code: ${esc(o.name)}</button>`).join('')}<div id="qr" style="background:#fff;color:#000;text-align:center;padding:16px" hidden></div>
+  <h2>Objekte</h2>
+  ${objs.map(o => `<div class="card"><b>${esc(o.name)}</b> <span style="opacity:.8">(${gName(o.group_id)})</span>
+    <select data-objg="${o.id}"><option value="" ${!o.group_id ? 'selected' : ''}>Für alle</option>${groups.map(g => `<option value="${g.id}" ${String(o.group_id) === String(g.id) ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>
+    <button data-qr="${o.id}">QR-Code: ${esc(o.name)}</button></div>`).join('')}
+  <div id="qr" style="background:#fff;color:#000;text-align:center;padding:16px" hidden></div>
   <input id="oname" placeholder="Neues Objekt"><select id="og"><option value="">Für alle</option>${opts(groups)}</select><button id="addo">Objekt anlegen</button>`;
+
   $('day').onchange = e => { if (e.target.value) { day = e.target.value; render(); } };
   $('mon').onchange = e => { if (e.target.value) { mon = e.target.value; render(); } };
   app.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
     editingShiftId = b.dataset.edit;
     render();
     setTimeout(() => $('editBox')?.scrollIntoView({behavior:'smooth'}), 50);
+  });
+  app.querySelectorAll('[data-delg]').forEach(b => b.onclick = async () => {
+    if (!confirm('Gruppe wirklich löschen? Objekte dieser Gruppe werden auf „Für alle“ gesetzt.')) return;
+    const gid = b.dataset.delg;
+    await db.from('objects').update({group_id: null}).eq('group_id', gid);
+    await db.from('members').delete().eq('group_id', gid);
+    run(db.from('groups').delete().eq('id', gid));
+  });
+  app.querySelectorAll('[data-rmm]').forEach(b => b.onclick = () => {
+    const [gid, uid] = b.dataset.rmm.split('|');
+    if (confirm('Mitarbeiter aus dieser Gruppe entfernen?')) run(db.from('members').delete().eq('group_id', gid).eq('user_id', uid));
+  });
+  app.querySelectorAll('[data-objg]').forEach(sel => sel.onchange = () => {
+    run(db.from('objects').update({group_id: sel.value || null}).eq('id', sel.dataset.objg));
   });
   if ($('cancelFix')) click('cancelFix', () => { editingShiftId = null; render(); });
   if ($('saveFix')) click('saveFix', async () => {
