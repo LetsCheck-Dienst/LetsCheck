@@ -246,7 +246,8 @@ async function boss() {
   <h2>Objekte</h2>
   ${objs.map(o => `<div class="card"><b>${esc(o.name)}</b> <span style="opacity:.8">(${gName(o.group_id)})</span>
     <select data-objg="${o.id}"><option value="" ${!o.group_id ? 'selected' : ''}>Für alle</option>${groups.map(g => `<option value="${g.id}" ${String(o.group_id) === String(g.id) ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>
-    <button data-qr="${o.id}">QR-Code: ${esc(o.name)}</button></div>`).join('')}
+    <button data-qr="${o.id}">QR-Code: ${esc(o.name)}</button>
+    <button class="danger" data-delo="${o.id}">Objekt löschen</button></div>`).join('')}
   <div id="qr" style="background:#fff;color:#000;text-align:center;padding:16px" hidden></div>
   <input id="oname" placeholder="Neues Objekt"><select id="og"><option value="">Für alle</option>${opts(groups)}</select><button id="addo">Objekt anlegen</button>`;
 
@@ -263,6 +264,13 @@ async function boss() {
     await db.from('objects').update({group_id: null}).eq('group_id', gid);
     await db.from('members').delete().eq('group_id', gid);
     run(db.from('groups').delete().eq('id', gid));
+  });
+  app.querySelectorAll('[data-delo]').forEach(b => b.onclick = async () => {
+    if (!confirm('Objekt wirklich löschen? Zugehörige Schichten werden ebenfalls gelöscht.')) return;
+    const oid = b.dataset.delo;
+    const {error: sErr} = await db.from('shifts').delete().eq('object_id', oid);
+    if (sErr) return alert(sErr.message);
+    run(db.from('objects').delete().eq('id', oid));
   });
   app.querySelectorAll('[data-rmm]').forEach(b => b.onclick = () => {
     const [gid, uid] = b.dataset.rmm.split('|');
