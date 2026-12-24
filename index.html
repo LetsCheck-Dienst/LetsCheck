@@ -8,6 +8,9 @@ body{font:16px/1.5 system-ui,sans-serif;max-width:600px;margin:auto;padding:16px
 h1{border-bottom:6px solid #f2b705}
 input,select,button{font:inherit;width:100%;box-sizing:border-box;padding:10px;margin-top:8px}
 li{margin:6px 0}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+td,th{border-bottom:1px solid #888;padding:4px;text-align:left}
+summary{padding:10px 0;font-size:1.1rem}
 .big{font-size:2rem;font-weight:700;padding:48px 10px;border:0;border-radius:20px;color:#fff;background:#13795b;margin-top:20px}
 .stop{background:#b3261e}
 select{font-size:1.2rem}
@@ -127,13 +130,28 @@ async function boss() {
   const from = new Date(day + 'T00:00'), to = new Date(from); to.setDate(to.getDate() + 1);
   const today = await get(db.from('shifts').select('*, profiles(name)').lt('start_at', to.toISOString()).or(`end_at.is.null,end_at.gte.${from.toISOString()}`).order('start_at'));
   const [y, m] = mon.split('-').map(Number);
-  const month = await get(db.from('shifts').select().gte('start_at', new Date(y, m - 1, 1).toISOString()).lt('start_at', new Date(y, m, 1).toISOString()));
+  const month = [];
+  for (let i = 0; ; i += 1000) {
+    const part = await get(db.from('shifts').select().gte('start_at', new Date(y, m - 1, 1).toISOString()).lt('start_at', new Date(y, m, 1).toISOString()).order('start_at').order('id').range(i, i + 999));
+    month.push(...part);
+    if (part.length < 1000) break;
+  }
+  const d = t => new Date(t).toLocaleDateString('de-DE', {weekday:'short', day:'2-digit', month:'2-digit'});
+  const h = t => new Date(t).toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'});
+  const report = o => {
+    const all = month.filter(x => x.object_id === o.id);
+    return `<details><summary><b>${esc(o.name)}: ${sum(all)}</b></summary>${people.map(p => {
+      const l = all.filter(x => x.user_id === p.id);
+      return l.length ? `<h4>${esc(p.name)}: ${sum(l)}</h4><table><tr><th>Tag</th><th>Anfang</th><th>Ende</th><th>Stunden</th></tr>${l.map(x => `<tr><td>${d(x.start_at)}</td><td>${h(x.start_at)}</td><td>${x.end_at ? h(x.end_at) + (d(x.end_at) !== d(x.start_at) ? ' (+1)' : '') : 'läuft'}</td><td>${dur(span(x))}</td></tr>`).join('')}</table>` : '';
+    }).join('') || '<p>Keine Dienste.</p>'}<p><b>Monat ${esc(o.name)} gesamt: ${sum(all)}</b></p></details>`;
+  };
   const name = id => esc(people.find(p => p.id === id)?.name || '?');
   app.innerHTML = `<button id="share">Mitarbeiter einladen (Link senden)</button>
   <h2>Tagesübersicht</h2><input id="day" type="date" value="${day}">
   ${objs.map(o => `<p><b>${esc(o.name)}</b><br>${today.filter(x => x.object_id === o.id).map(x => `${esc(x.profiles.name)}: ${time(x.start_at)} bis ${x.end_at ? time(x.end_at) : 'jetzt'}`).join('<br>') || 'Niemand angemeldet'}</p>`).join('')}
   <h2>Monatsstunden</h2><input id="mon" type="month" value="${mon}">
-  <ul>${people.map(p => { const own = month.filter(x => x.user_id === p.id); return `<li>${esc(p.name)}: <b>${sum(own)}</b><br><small>${objs.map(o => { const l = own.filter(x => x.object_id === o.id); return l.length ? esc(o.name) + ' ' + sum(l) : ''; }).filter(Boolean).join(', ')}</small></li>`; }).join('')}</ul>
+  <p>Objekt antippen für alle Tage:</p>${objs.map(report).join('')}
+  <h3>Gesamt je Mitarbeiter</h3><ul>${people.map(p => `<li>${esc(p.name)}: <b>${sum(month.filter(x => x.user_id === p.id))}</b></li>`).join('')}</ul>
   <p>Gesamt alle Mitarbeiter: <b>${sum(month)}</b></p>
   <h2>Meldungen</h2><ul>${shifts.map(s => `<li>${esc(s.profiles.name)}, ${esc(s.objects.name)}: ${time(s.start_at)} bis ${s.end_at ? time(s.end_at) : '<b>im Dienst</b>'}</li>`).join('')}</ul>
   <button id="push">Benachrichtigungen erlauben</button>
